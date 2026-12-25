@@ -146,7 +146,7 @@ export async function createWorld(canvas,{small,still,tick,got=gather(small)}){
   const fs=new THREE.Scene(),fc=new THREE.OrthographicCamera(-1,1,1,-1,0,1),fq=mk(quad,null);fs.add(fq);
   const down=mat(S.QUAD_V,S.DOWN_F,{uTex:{value:null},uPx:{value:new THREE.Vector2()},uThr:{value:0},uS:{value:new THREE.Vector2(1,1)}},{depthTest:false,depthWrite:false});
   const up=mat(S.QUAD_V,S.UP_F,{uTex:{value:null},uPx:{value:new THREE.Vector2()},uGain:{value:1}},{depthTest:false,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor});
-  const fin=mat(S.QUAD_V,S.FINAL_F,{uTex:{value:null},uBloom:{value:null},uBloomAmt:{value:.5},uShade:{value:new THREE.Vector3()},uEdge:{value:.6},uS:{value:new THREE.Vector2(1,1)},uPx:{value:new THREE.Vector2()}},{depthTest:false,depthWrite:false});
+  const fin=mat(S.QUAD_V,S.FINAL_F,{uTex:{value:null},uBloom:{value:null},uBloomAmt:{value:.5},uShade:{value:new THREE.Vector3()},uEdge:{value:.6},uWords:{value:new THREE.Vector4(.3,.3,.5,.5)},uWordsA:{value:0},uS:{value:new THREE.Vector2(1,1)},uPx:{value:new THREE.Vector2()}},{depthTest:false,depthWrite:false});
   let main=null,mips=[],W=1,H=1,top=1,scale=1,cssW=1,cssH=1,w0=0,h0=0;const cap=2,one=new THREE.Vector2(1,1);const noiseM=mat(S.QUAD_V,S.NOISE_F,{},{depthTest:false,depthWrite:false});const table=()=>{fq.material=noiseM;r.setRenderTarget(noiseT);r.render(fs,fc);r.setRenderTarget(null);};table();
   const pass=(m,t)=>{fq.material=m;r.setRenderTarget(t);r.render(fs,fc);};
   // resizing blanks the canvas, so it only ever happens inside render(), right before the new picture is drawn
@@ -166,7 +166,7 @@ export async function createWorld(canvas,{small,still,tick,got=gather(small)}){
   // every program starts compiling together, instead of one by one as each is first needed
   const all=new THREE.Scene();[cloudM,down,up,fin].forEach(m=>all.add(mk(quad,m)));const ready=Promise.all([r.compileAsync(scene,cam),r.compileAsync(all,fc)]);
   const cv=[],lv=[],look=new THREE.Vector3(),ndc=new THREE.Vector2(9,9),ptr={x:0,y:0,tx:0,ty:0,on:0,ton:0,shock:0};
-  const hit=new THREE.Vector3();
+  const hit=new THREE.Vector3();let spot=null;
   function pose(p){
     // place
     let i=0;while(i<PLACE.length-1&&p>PLACE[i+1][0])i++;const a=PLACE[i],b=PLACE[Math.min(i+1,PLACE.length-1)];const t=a===b?0:step(p,a[0],b[0]);
@@ -182,6 +182,8 @@ export async function createWorld(canvas,{small,still,tick,got=gather(small)}){
   }
   return {U,CAM,LIGHT,r,N,small,cam,scene,ptr,
     resize(w,h){cssW=w;cssH=h;dirty=true;},
+    // a soft shadow in the picture itself, behind the words of this section. rect is in screens, null when there are none
+    words(q){spot=q;},
     again(){table();dirty=true;},limit(k){top=k;scale=1;dirty=true;},quality(k){scale=k;dirty=true;},get scale(){return scale;},get top(){return top;},get plain(){return plain;},
     // for slower devices: lighter edge smoothing and simpler card corners. saves about a third of a frame
     lighten(){if(plain)return;plain=true;w0=0;dirty=true;},
@@ -220,6 +222,6 @@ export async function createWorld(canvas,{small,still,tick,got=gather(small)}){
       // 3 the glow
       let src=main;mips.forEach((m,i)=>{down.uniforms.uTex.value=src.texture;down.uniforms.uPx.value.set(1/src.width,1/src.height);down.uniforms.uThr.value=i?0:1.05;down.uniforms.uS.value.copy(i?one:fin.uniforms.uS.value);pass(down,m);src=m;});
       for(let i=mips.length-1;i>0;i--){up.uniforms.uTex.value=mips[i].texture;up.uniforms.uPx.value.set(1/mips[i].width,1/mips[i].height);up.uniforms.uGain.value=.85;pass(up,mips[i-1]);}
-      {const tall=cam.aspect<.95,mid=p>7.8&&p<10.3||p>17.9&&p<24.1;fin.uniforms.uShade.value.set(tall||mid?0:.86,tall?.95:p>17.9&&p<21?.95:mid?.82:.25,.42);fin.uniforms.uEdge.value=tall?.7+.12*(1-step(p,.6,1.6))+(cssH<720?.1:0):p>17.9&&p<21?.74:.62;}fin.uniforms.uTex.value=main.texture;fin.uniforms.uBloom.value=mips[0].texture;fin.uniforms.uBloomAmt.value=.15+.12*U.uNight.value;pass(fin,null);
+      {const tall=cam.aspect<.95,mid=p>7.8&&p<10.3||p>17.9&&p<24.1;fin.uniforms.uShade.value.set(tall||mid?0:.86,tall?.95:p>17.9&&p<21?.95:mid?.82:.25,.42);fin.uniforms.uEdge.value=tall?.7+.12*(1-step(p,.6,1.6))+(cssH<720?.1:0):p>17.9&&p<21?.74:.62;}{const a=fin.uniforms.uWordsA,v=fin.uniforms.uWords.value;if(spot&&(a.value<.02||still||!dt))v.set(...spot);else if(spot){const k=1-Math.exp(-dt*7);v.set(v.x+(spot[0]-v.x)*k,v.y+(spot[1]-v.y)*k,v.z+(spot[2]-v.z)*k,v.w+(spot[3]-v.w)*k);}a.value+=((spot?.5:0)-a.value)*(dt&&!still?1-Math.exp(-dt*6):1);}fin.uniforms.uTex.value=main.texture;fin.uniforms.uBloom.value=mips[0].texture;fin.uniforms.uBloomAmt.value=.15+.12*U.uNight.value;pass(fin,null);
     }};
 }

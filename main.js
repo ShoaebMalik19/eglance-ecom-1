@@ -24,16 +24,20 @@ document.addEventListener('click',e=>{const a=e.target.closest('[data-go]');if(!
 document.addEventListener('focusin',e=>{const b=beats.find(b=>b.e.contains(e.target));if(b&&!b.e.classList.contains('on'))go(b.b>90?LAST:(b.a+b.b)/2);});
 
 // the words change a few times in the whole journey, so the page is only touched when something is different
+// where the words sit, measured once per section and window size, for the soft shadow the scene paints behind them
+let world=null,spots=new Map;const shadow=()=>{if(!world)return;const b=beats.find(b=>b.e.classList.contains('on'));if(!b){world.words(null);return;}
+  if(!spots.has(b)){const e=b.e,W=innerWidth,H=$('#stage').clientHeight,m=e.classList.contains('mid')&&!narrow,w=e.offsetWidth,h=e.offsetHeight,x=e.offsetLeft+w/2,y=e.offsetTop+h/2;spots.set(b,[x/W-(m?0:.03),1-y/H,(w*(m?.62:.66)+70)/W,(h*.72+90)/H]);}world.words(spots.get(b));};
 const bar=$('#route i');let seen='',barAt=-1;
 function words(p){
-  let on='';for(const b of beats)on+=p>=b.a&&p<b.b?1:p>=b.a-.9&&p<b.b+.9?2:0;
+  let on='';for(const b of beats)on+=p>=b.a&&p<b.b?1:p>=b.a-.4&&p<b.b+.4?2:0;
   let n=0;steps.forEach((s,i)=>{if(p>=s.a)n=i;});
   const k=Math.min(6,Math.max(0,Math.round(p-11.05))),mn=p>10.6&&p<17.55,s=p>10.4&&p<17.8?0:p>=17.8&&p<21.2?1:p>=21.2&&p<24.2?2:p>=24.2?3:-1,mv=p>.7&&p<24.4,key=on+n+k+mn+s+mv;
   if(key!==seen){seen=key;beats.forEach((b,i)=>{b.e.classList.toggle('on',on[i]==='1');b.e.classList.toggle('near',on[i]==='2');});
     steps.forEach((q,i)=>{q.e.classList.toggle('now',i===n);q.e.classList.toggle('done',i<n);});
     menu.classList.toggle('on',mn);btns.forEach((b,i)=>i===k?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'));
-    navs.forEach((a,i)=>i===s?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));root.classList.toggle('moving',mv);}
-  if(Math.abs(p-barAt)>.004){barAt=p;bar.style.transform=narrow?`scaleX(${p/LAST})`:`scaleY(${p/LAST})`;}
+    navs.forEach((a,i)=>i===s?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));root.classList.toggle('moving',mv);shadow();}
+  // the bar glides between a few marks by itself: moving it on every frame made the whole page wait
+  const q=p>LAST-.05?LAST:Math.round(p*1.25)/1.25;if(q!==barAt){barAt=q;bar.style.transform=narrow?`scaleX(${q/LAST})`:`scaleY(${q/LAST})`;}
 }
 // whenever the live scene can't draw (still loading, or the device took the graphics away) a picture of the right section stands in
 const HOLD=[0,2.2,4.3,5.6,7.2,9.2,11.3,12.3,13.3,14.3,15.3,16.3,17.3,18.9,20.3,22.5,25.6],holdEl=$('#hold');let holdK=0;
@@ -45,7 +49,7 @@ words(want());
 // how long the screen shows one picture, counted from the first moment while there is little else to do
 const ticks=[];{let l=0;const f=t=>{if(l)ticks.push(t-l);l=t;if(ticks.length<40)requestAnimationFrame(f);};requestAnimationFrame(f);}
 const screenTime=()=>{const s=[...ticks].sort((a,b)=>a-b);return s.length>7?Math.min(17,Math.max(4,s[s.length>>2])):16.7;};
-let world=null;
+
 // ---- the start. a loader made of the page's own sea and mark covers the work, and leaves only once the scene runs evenly ----
 clearTimeout(window.__late);
 const small=Math.min(innerWidth,innerHeight)<760||(navigator.hardwareConcurrency||8)<=4&&matchMedia('(pointer:coarse)').matches;
@@ -66,7 +70,7 @@ async function start(){
     const [{createWorld}]=await Promise.all([code,document.fonts?.load('600 40px Urbanist').catch(()=>0)]);
     world=await createWorld(cv,{small,still,got,tick:done});if(quit)return;done('pictures');
   }catch(err){console.warn('3D is off:',err);flat();return;}
-  let bw=1,bh=1;const fit=()=>{const b=$('#stage').getBoundingClientRect();bw=b.width;bh=b.height;measure();world.resize(bw,bh);};fit();
+  let bw=1,bh=1;const fit=()=>{const b=$('#stage').getBoundingClientRect();bw=b.width;bh=b.height;measure();world.resize(bw,bh);spots.clear();shadow();};fit();
   let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(fit,120);});
   // once the scene covers the screen nothing is left behind it; if the graphics are taken away the right picture comes back
   let lost=false,cover;const show=()=>{root.classList.add('live');clearTimeout(cover);cover=setTimeout(()=>{unhold();root.classList.add('solid');},load&&!load.isConnected?1100:0);};
@@ -104,7 +108,7 @@ async function start(){
   // reduced motion: no flying. The view cuts softly between finished pictures
   if(still){let cur=-1;const pick=()=>{const w=want();let s=stops[0];for(const q of stops)if(Math.abs(q-w)<Math.abs(s-w))s=q;if(s===cur)return;cur=s;words(s);if(lost)backdrop(s);else world.render(s,0);};
     pick();addEventListener('scroll',pick,{passive:true});addEventListener('resize',()=>setTimeout(()=>world.render(cur,0),200));back=()=>{world.render(cur,0);show();};show();open();return;}
-  window.__at=(q,t)=>{if(!held)world.limit(1);held=true;if(t!==undefined)world.U.uTime.value=t;world.render(q,0);words(q);};
+  window.__at=(q,t)=>{if(!held)world.limit(1);held=true;if(t!==undefined)world.U.uTime.value=t;words(q);world.render(q,0);};
   // steady frames matter more than the last bit of sharpness. count late frames, ease the size down when there are several, and creep back up only while all is calm
   let per=gap,n=0,late=0,calm=0,bad=9,again=0,wait=8e3,iv=[],stuck=0;
   const pace=(ms,now)=>{iv.push(ms);if(ms>per*1.45)late++;if(++n<40)return;

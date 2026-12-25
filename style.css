@@ -8,14 +8,14 @@ a{color:inherit}a,button{-webkit-tap-highlight-color:transparent;touch-action:ma
 #stage img,#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
 #world{opacity:0}
 .live #world{opacity:1}
-.beat{contain:layout style}#route i{will-change:transform}
+.beat{contain:layout style}#route i{will-change:transform;transition:transform .7s cubic-bezier(.2,.6,.3,1)}
 /* the opening picture belongs to the opening only */
 .past #poster,.solid #poster,#hold[hidden],#poster:not([src]){display:none}
 #track{height:2660vh;pointer-events:none}
 
-header{position:fixed;z-index:5;inset:0 0 auto;display:flex;align-items:center;gap:32px;padding:20px var(--gut);transition:color .7s}
+header{position:fixed;z-index:5;inset:0 0 auto;display:flex;align-items:center;gap:32px;padding:20px var(--gut)}
 .logo{display:block;margin-right:auto;padding:6px 0}.logo svg{display:block;height:30px;width:auto}
-nav{display:flex;gap:4px}nav a{padding:11px 14px;font-weight:600;text-shadow:0 1px 10px rgb(4 28 36/.7);text-decoration:none;border-radius:99px;transition:background .3s}
+nav{display:flex;gap:4px}nav a{padding:11px 14px;font-weight:600;text-shadow:0 1px 10px rgb(4 28 36/.7);text-decoration:none;border-radius:99px}
 nav a:hover,nav a[aria-current]{background:rgb(255 255 255/.16)}
 .talk{text-decoration:none;font-weight:600;padding:12px 20px;border-radius:99px;background:#fff;color:var(--deep);opacity:0;transform:translateY(-8px);transition:.5s;pointer-events:none}
 .moving .talk{opacity:1;transform:none;pointer-events:auto}
@@ -31,8 +31,6 @@ h1{font-size:clamp(44px,min(6.3vw,11vh),112px)}
 h2{font-size:clamp(38px,min(5vw,9.4vh),88px)}
 .beat p{font-weight:600;text-shadow:0 1px 2px rgb(4 28 36/.55),0 0 22px rgb(4 28 36/.75);margin:20px 0 0;font-size:clamp(17px,1.4vw,22px);line-height:1.42;max-width:min(27em,31vw);text-wrap:pretty}
 .beat .small{font-size:16px;margin-top:18px}.small a{margin-right:14px}.small a,.small span{display:inline-block;padding:4px 0}
-.beat::before{content:"";position:absolute;z-index:-1;inset:-70px -90px -110px -120px;background:radial-gradient(closest-side,rgb(4 28 36/.62),rgb(4 28 36/.40) 45%,transparent);pointer-events:none}
-.mid::before{inset:-40px 4% -80px}
 .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:28px}
 .btn{display:inline-flex;align-items:center;gap:10px;min-height:54px;padding:0 26px;border-radius:99px;font-weight:600;font-size:18px;text-decoration:none;transition:transform .35s cubic-bezier(.2,.8,.2,1),background .3s}
 .btn svg{width:24px}@media(hover:hover){.btn:hover{transform:translateY(-3px)}}.btn:active{transform:scale(.97)}
@@ -45,17 +43,17 @@ h2{font-size:clamp(38px,min(5vw,9.4vh),88px)}
 .foot h2{font-size:clamp(34px,min(4.2vw,8vh),70px)}.foot p{margin-top:12px}
 #steps span{max-width:27em;font-weight:600;text-shadow:0 1px 2px rgb(4 28 36/.55),0 0 16px rgb(4 28 36/.8)}@media(min-aspect-ratio:19/20){.how{width:40vw}}
 ol{list-style:none;margin:30px 0 0;padding:0}
-#steps li{position:relative;padding:0 0 14px 34px;opacity:.55;transition:opacity .5s}
-#steps li::before{content:"";position:absolute;left:0;top:8px;width:14px;height:14px;border-radius:9px;box-shadow:inset 0 0 0 2px currentColor;transition:.5s}
+#steps li{position:relative;padding:0 0 14px 34px;opacity:.55}
+#steps li::before{content:"";position:absolute;left:0;top:8px;width:14px;height:14px;border-radius:9px;box-shadow:inset 0 0 0 2px currentColor}
 #steps b{font-weight:600;font-size:clamp(20px,1.7vw,26px)}
-#steps span{display:grid;overflow:hidden;max-height:0;opacity:0;transition:max-height .6s,opacity .5s}
+#steps span{display:grid;overflow:hidden;max-height:0;opacity:0}
 #steps .now,#steps .done{opacity:1}#steps .now span{max-height:4em;opacity:1}#steps .done::before,#steps .now::before{background:currentColor}
 .svc h2{font-size:clamp(42px,min(5.6vw,10vh),96px)}
 .svc .kick{margin:0 0 14px;font-size:18px}
 #menu{position:fixed;z-index:3;left:var(--gut);top:112px;display:flex;gap:7px;opacity:0;visibility:hidden;transition:.5s}
 #menu.on{opacity:1;visibility:visible}
 #menu button{width:44px;height:44px;padding:0;border:0;background:none;color:inherit;cursor:pointer}
-#menu button::before{content:"";display:block;height:4px;border-radius:4px;background:currentColor;opacity:.35;transition:.4s}
+#menu button::before{content:"";display:block;height:4px;border-radius:4px;background:currentColor;opacity:.35}
 #menu button:hover::before{opacity:.7}#menu button[aria-current]::before{opacity:1}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .skip{position:fixed;z-index:9;left:12px;top:-80px;background:#fff;color:#06222b;padding:12px 18px;border-radius:8px}.skip:focus{top:12px}
@@ -82,7 +80,6 @@ ol{list-style:none;margin:30px 0 0;padding:0}
  #steps{margin-top:10px}#steps li{padding-bottom:4px}#steps b{font-size:17px}#steps span{max-width:38vw;font-size:14px;line-height:1.3}#menu{top:58px}.svc .kick{display:none}
 }
 @media(prefers-reduced-motion:reduce){*{transition-duration:.01s!important;transition-delay:0s!important}.beat{transform:none!important}}
-.flat .beat::before{display:none}
 /* no 3D on this device: the page still reads top to bottom */
 .flat #track,.flat #menu,.flat #route{display:none}.flat .beat{position:relative;visibility:visible;opacity:1;transform:none;pointer-events:auto;left:auto;right:auto;bottom:auto;margin:0;padding:22vh var(--gut) 8vh;width:auto;max-width:900px;text-align:left}.flat #steps span{max-height:none;opacity:1}.flat #stage::after{content:"";position:absolute;inset:0;background:rgb(6 34 43/.55)}
 .flat header{background:rgb(9,24,31)}

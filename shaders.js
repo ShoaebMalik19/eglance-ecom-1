@@ -282,12 +282,12 @@ if(uThr>0.){c=min(c,vec3(9.));float l=max(c.r,max(c.g,c.b));c*=smoothstep(uThr,u
 export const UP_F = `precision highp float;varying vec2 vUv;uniform sampler2D uTex;uniform vec2 uPx;uniform float uGain;
 void main(){vec3 c=vec3(0.);c+=texture2D(uTex,vUv+uPx*vec2(-1,0)*2.).rgb+texture2D(uTex,vUv+uPx*vec2(1,0)*2.).rgb+texture2D(uTex,vUv+uPx*vec2(0,1)*2.).rgb+texture2D(uTex,vUv+uPx*vec2(0,-1)*2.).rgb;
 c+=2.*(texture2D(uTex,vUv+uPx*vec2(-1,1)).rgb+texture2D(uTex,vUv+uPx*vec2(1,1)).rgb+texture2D(uTex,vUv+uPx*vec2(1,-1)).rgb+texture2D(uTex,vUv+uPx*vec2(-1,-1)).rgb);gl_FragColor=vec4(c/12.*uGain,1.);}`;
-export const FINAL_F = `precision highp float;varying vec2 vUv;uniform sampler2D uTex,uBloom;uniform vec2 uS,uPx;uniform float uExpo,uTime,uBloomAmt;uniform vec3 uShade;uniform float uEdge;
+export const FINAL_F = `precision highp float;varying vec2 vUv;uniform sampler2D uTex,uBloom;uniform vec2 uS,uPx;uniform float uExpo,uTime,uBloomAmt;uniform vec3 uShade;uniform float uEdge,uWordsA;uniform vec4 uWords;
 vec3 aces(vec3 x){return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);}
 float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){vec3 c=texture2D(uTex,min(vUv*uS,uS-uPx*.5)).rgb+texture2D(uBloom,vUv).rgb*uBloomAmt;
 vec2 q=vUv-.5;c*=1.-dot(q,q)*.42;
-float sh=max(uShade.x*smoothstep(.66,.18,vUv.x)*smoothstep(1.,.35,vUv.y),uShade.y*smoothstep(uEdge,uEdge-.42,vUv.y));sh=max(sh,uShade.z*smoothstep(.84,1.,vUv.y));
+float sh=max(uShade.x*smoothstep(.66,.18,vUv.x)*smoothstep(1.,.35,vUv.y),uShade.y*smoothstep(uEdge,uEdge-.42,vUv.y));sh=max(sh,uShade.z*smoothstep(.84,1.,vUv.y));{vec2 q=(vUv-uWords.xy)/uWords.zw;float g=clamp(1.-dot(q,q),0.,1.);sh=max(sh,min(1.,sh+uWordsA*g*g*(3.-2.*g)));}
 c*=mix(vec3(1.),vec3(.16,.25,.29),sh);c=aces(c*uExpo);
 c=mix(c*12.92,1.055*pow(max(c,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,c));
 c+=(h(vUv*731.+fract(uTime))-.5)*.012;gl_FragColor=vec4(c,1.);}`;
