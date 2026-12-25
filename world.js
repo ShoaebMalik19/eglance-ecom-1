@@ -67,7 +67,7 @@ export async function createWorld(canvas,{small,still,tick}){
   const r=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance',stencil:false,depth:false});
   r.autoClear=false;r.toneMapping=THREE.NoToneMapping;r.outputColorSpace=THREE.LinearSRGBColorSpace;
   const float=r.extensions.has('EXT_color_buffer_float');const N=small?8200:22000,rows=Math.ceil(N/256);
-  const rest=()=>new Promise(f=>setTimeout(f,0));
+  const rest=()=>globalThis.scheduler?.yield?scheduler.yield():new Promise(f=>setTimeout(f,0));
   // shared by every material, so the whole world changes light together
   const U={uZen:{value:new THREE.Vector3()},uMid:{value:new THREE.Vector3()},uHor:{value:new THREE.Vector3()},uSun:{value:new THREE.Vector3()},uSunDir:{value:new THREE.Vector3(0,0,-1)},uSea:{value:new THREE.Vector3()},uTime:{value:14},uFog:{value:.01},uNight:{value:0},uMirror:{value:1},uExpo:{value:1},uCam:{value:new THREE.Vector3()}};
   const mat=(v,f,u={},o={})=>new THREE.ShaderMaterial({vertexShader:v,fragmentShader:f,uniforms:{...U,...u},...o});
