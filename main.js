@@ -49,10 +49,10 @@ const small=Math.min(innerWidth,innerHeight)<760||(navigator.hardwareConcurrency
 const code=import('./world.js'),got=gather(small);code.catch(()=>0);
 const load=$('#load'),placed=new Set;
 // each stroke of the mark is one real piece of the work, and the sun comes up with them
-const done=k=>{if(!load||placed.has(k))return;placed.add(k);load.dataset.n=placed.size;};
+const done=k=>{if(!load||placed.has(k))return;placed.add(k);performance.mark('eg-'+k);load.dataset.n=placed.size;};
 const block=e=>{if(e.type==='keydown'&&!/^(Arrow|Page|Home|End| )/.test(e.key)||e.target.closest?.('#load a,#load button'))return;e.preventDefault();};
 if(load)for(const e of['wheel','touchmove','keydown'])addEventListener(e,block,{passive:false});
-const open=()=>{clearTimeout(window.__late);root.classList.remove('loading');for(const e of['wheel','touchmove','keydown'])removeEventListener(e,block,{passive:false});if(load){load.classList.add('go');setTimeout(()=>load.remove(),1500);}};
+const open=()=>{performance.mark('eg-open');clearTimeout(window.__late);root.classList.remove('loading');for(const e of['wheel','touchmove','keydown'])removeEventListener(e,block,{passive:false});if(load){load.classList.add('go');setTimeout(()=>load.remove(),1500);}};
 const poster=()=>{const i=$('#poster');if(!i.src)i.src=`hero-${innerWidth/innerHeight<.95?'tall':'wide'}.jpg`;};
 const flat=()=>{poster();root.classList.remove('live','solid');unhold();root.classList.remove('past');root.classList.add('flat');open();};
 $('#load button')?.addEventListener('click',()=>{quit=true;flat();});let quit=false;
@@ -93,7 +93,7 @@ async function start(){
   const stops=[0,2,4.4,5.6,6.4,7.2,9.2,...[0,1,2,3,4,5,6].map(i=>11.3+i),19,20.4,22.6,LAST];
   await world.warm([...stops,3.4,17.9,24]);if(quit)return;done('sections');
   // find out how fast this device is before anyone sees a frame, and start at a size it can keep up with
-  let cost=0;{let ms=world.time(2);if(ms>12){world.lighten();ms=world.time(2);}if(ms>26){world.limit(Math.max(.6,Math.sqrt(20/ms)));ms=world.time(2);}world.quality(Math.max(.62,Math.min(1,Math.sqrt(15/ms))));cost=ms*world.scale;}
+  let cost=0;{let ms=world.time(2);if(ms>12){world.lighten();ms=world.time(2);}if(ms>26){world.limit(Math.max(.6,Math.sqrt(20/ms)));ms=world.time(2);}world.quality(Math.max(.62,Math.min(1,Math.sqrt(15/ms))));cost=ms*world.scale;performance.mark('eg-timed');}
   if(quit)return;
   // reduced motion: no flying. The view cuts softly between finished pictures
   if(still){let cur=-1;const pick=()=>{const w=want();let s=stops[0];for(const q of stops)if(Math.abs(q-w)<Math.abs(s-w))s=q;if(s===cur)return;cur=s;words(s);if(lost)backdrop(s);else world.render(s,0);};
