@@ -12,7 +12,6 @@ const SERVICES=[
 $('#services').innerHTML=SERVICES.map(([n,t],i)=>`<section class="beat svc" data-in="${i?i+10.74:10.45}" data-out="${i<6?i+11.74:18.1}" data-ink="light">${`<p class="kick">Everything between the product and the sale</p>`}<h2>${n}</h2><p>${t}</p></section>`).join('');
 const menu=document.createElement('div');menu.id='menu';menu.setAttribute('role','group');menu.setAttribute('aria-label','Services');
 menu.innerHTML=SERVICES.map(([n],i)=>`<button type="button" aria-label="${n}" title="${n}" data-go="${11.15+i}"></button>`).join('');document.body.append(menu);
-$$('h1,h2').forEach(h=>{let i=0;const wrap=n=>{[...n.childNodes].forEach(c=>{if(c.nodeType===3){const f=document.createDocumentFragment();c.textContent.split(/(\s+)/).forEach(w=>{if(!w.trim()){f.append(w);return;}const s=document.createElement('span'),b=document.createElement('i');s.className='w';b.style.setProperty('--i',i++);b.textContent=w;s.append(b);f.append(s);});c.replaceWith(f);}else wrap(c);});};wrap(h);});
 const beats=$$('.beat').map(e=>({e,a:+e.dataset.in,b:+e.dataset.out})),steps=$$('#steps li').map(e=>({e,a:+e.dataset.at})),btns=$$('button',menu),navs=$$('nav a');
 
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -27,10 +26,10 @@ document.addEventListener('focusin',e=>{const b=beats.find(b=>b.e.contains(e.tar
 // the words change a few times in the whole journey, so the page is only touched when something is different
 const bar=$('#route i');let seen='',barAt=-1;
 function words(p){
-  let on='';for(const b of beats)on+=p>=b.a&&p<b.b?1:0;
+  let on='';for(const b of beats)on+=p>=b.a&&p<b.b?1:p>=b.a-.9&&p<b.b+.9?2:0;
   let n=0;steps.forEach((s,i)=>{if(p>=s.a)n=i;});
   const k=Math.min(6,Math.max(0,Math.round(p-11.05))),mn=p>10.6&&p<17.55,s=p>10.4&&p<17.8?0:p>=17.8&&p<21.2?1:p>=21.2&&p<24.2?2:p>=24.2?3:-1,mv=p>.7&&p<24.4,key=on+n+k+mn+s+mv;
-  if(key!==seen){seen=key;beats.forEach((b,i)=>b.e.classList.toggle('on',on[i]==='1'));
+  if(key!==seen){seen=key;beats.forEach((b,i)=>{b.e.classList.toggle('on',on[i]==='1');b.e.classList.toggle('near',on[i]==='2');});
     steps.forEach((q,i)=>{q.e.classList.toggle('now',i===n);q.e.classList.toggle('done',i<n);});
     menu.classList.toggle('on',mn);btns.forEach((b,i)=>i===k?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current'));
     navs.forEach((a,i)=>i===s?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));root.classList.toggle('moving',mv);}
@@ -43,6 +42,9 @@ function backdrop(p){let k=0;HOLD.forEach((q,i)=>{if(Math.abs(q-p)<Math.abs(HOLD
 const unhold=()=>{holdK=0;holdEl.hidden=true;};
 words(want());
 
+// how long the screen shows one picture, counted from the first moment while there is little else to do
+const ticks=[];{let l=0;const f=t=>{if(l)ticks.push(t-l);l=t;if(ticks.length<40)requestAnimationFrame(f);};requestAnimationFrame(f);}
+const screenTime=()=>{const s=[...ticks].sort((a,b)=>a-b);return s.length>7?Math.min(17,Math.max(4,s[s.length>>2])):16.7;};
 let world=null;
 // ---- the start. a loader made of the page's own sea and mark covers the work, and leaves only once the scene runs evenly ----
 clearTimeout(window.__late);
@@ -94,18 +96,20 @@ async function start(){
   const stops=[0,2,4.4,5.6,6.4,7.2,9.2,...[0,1,2,3,4,5,6].map(i=>11.3+i),19,20.4,22.6,LAST];
   await world.warm([...stops,3.4,17.9,24]);if(quit)return;done('sections');
   // find out how fast this device is before anyone sees a frame, and start at a size it can keep up with
-  let cost=0;{let ms=world.time(2);if(ms>12){world.lighten();ms=world.time(2);}if(ms>26){world.limit(Math.max(.6,Math.sqrt(20/ms)));ms=world.time(2);}world.quality(Math.max(.62,Math.min(1,Math.sqrt(15/ms))));cost=ms*world.scale;performance.mark('eg-timed');}
+  const scr=screenTime(),beat=()=>scr*Math.max(1,Math.floor(16.7/scr+.35));let gap=scr;
+  let cost=0;{let ms=world.time(2);if(ms>12){world.lighten();ms=world.time(2);}if(ms>26){world.limit(Math.max(.6,Math.sqrt(20/ms)));ms=world.time(2);}
+    // a fast screen this device can't fill is served by an even 60 instead: a steady beat looks smoother than a hurried, uneven one
+    if(scr<12&&ms>scr*.62)gap=beat();world.quality(Math.max(.62,Math.min(1,Math.sqrt(Math.min(13.5,gap*.8)/ms))));cost=ms*world.scale;performance.mark('eg-timed');}
   if(quit)return;
   // reduced motion: no flying. The view cuts softly between finished pictures
   if(still){let cur=-1;const pick=()=>{const w=want();let s=stops[0];for(const q of stops)if(Math.abs(q-w)<Math.abs(s-w))s=q;if(s===cur)return;cur=s;words(s);if(lost)backdrop(s);else world.render(s,0);};
     pick();addEventListener('scroll',pick,{passive:true});addEventListener('resize',()=>setTimeout(()=>world.render(cur,0),200));back=()=>{world.render(cur,0);show();};show();open();return;}
   window.__at=(q,t)=>{if(!held)world.limit(1);held=true;if(t!==undefined)world.U.uTime.value=t;world.render(q,0);words(q);};
   // steady frames matter more than the last bit of sharpness. count late frames, ease the size down when there are several, and creep back up only while all is calm
-  let per=16.7,n=0,late=0,calm=0,bad=9,again=0,wait=8e3,iv=[],stuck=0;
+  let per=gap,n=0,late=0,calm=0,bad=9,again=0,wait=8e3,iv=[],stuck=0;
   const pace=(ms,now)=>{iv.push(ms);if(ms>per*1.45)late++;if(++n<40)return;
     iv.sort((a,b)=>a-b);const usual=iv[8];per=Math.max(6.9,usual<per?usual:per+(usual-per)*.1);
-    // a fast screen this device can't fill is better served by an even 60
-    if(per<12&&world.scale<.72&&late>5)per=16.7;
+    if(gap<12&&world.scale<.8&&late>5&&beat()>gap){per=gap=beat();n=late=0;iv=[];return;}
     // a phone saving battery only shows 30 frames a second. if drawing is quick, that is the screen's choice, so keep the picture sharp
     if(late>4&&usual>31&&usual<35&&iv[32]-iv[6]<4&&cost<13){per=33.3;n=late=0;iv=[];return;}
     if(late>4){calm=0;bad=world.scale;again=now+wait;wait=Math.min(12e4,wait*2);if(!world.plain)world.lighten();else if(world.scale>.63)world.quality(Math.max(.62,world.scale*(late>16?.84:.92)));else{world.fewer();
@@ -115,7 +119,7 @@ async function start(){
     n=late=0;iv=[];};
   // behind the loader the scene already runs for real. it is shown after ten even frames in a row, or after a second of trying
   let opened=false,even=0,since=0;const settle=(ms,now)=>{since||=now;even=ms<per*1.6?even+1:0;if(even<10&&now-since<1000)return;opened=true;last=now;requestAnimationFrame(open);};
-  const frame=now=>{if(quit)return;requestAnimationFrame(frame);if(held)return;const raw=now-last;last=now;const dt=Math.min(.05,raw/1000);
+  const frame=now=>{if(quit)return;requestAnimationFrame(frame);if(held)return;const raw=now-last;if(raw<gap-scr*.5)return;last=now;const dt=Math.min(.05,raw/1000);
     // a spring with no overshoot, solved exactly, so it feels the same at any frame rate. a finger is followed closely, a mouse wheel is smoothed a little more
     const g=aim(dt),w=hold!==null?5.5:touch?30:14;om+=(w-om)*(w<om?1:1-Math.exp(-dt*10));const e=p-g,t=(vel+om*e)*dt,x=Math.exp(-om*dt);p=g+(e+t)*x;vel=(vel-om*t)*x;if(Math.abs(p-g)<.0002&&Math.abs(vel)<.001){p=g;vel=0;}
     words(p);if(lost){backdrop(p);return;}
@@ -123,7 +127,7 @@ async function start(){
   };
   // open the page with #fps to see the live frame rate
   if(location.hash==='#fps'){const b=document.createElement('output');b.style.cssText='position:fixed;z-index:9;right:20px;bottom:20px;padding:8px 14px;background:#000;color:#fff;font:600 16px system-ui';document.body.append(b);
-    let n=0,w=0,t0=performance.now(),lp=t0;const tick=t=>{n++;w=Math.max(w,t-lp);lp=t;if(t-t0>1000){b.textContent=`${Math.round(n*1000/(t-t0))} frames a second, slowest ${Math.round(w)} ms, sharpness ${world.scale.toFixed(2)}, at ${p.toFixed(1)}`;n=w=0;t0=t;}requestAnimationFrame(tick);};requestAnimationFrame(tick);}
+    let n=0,w=0,t0=performance.now(),lp=t0;const tick=t=>{n++;w=Math.max(w,t-lp);lp=t;if(t-t0>1000){b.textContent=`${Math.round(n*1000/(t-t0))} frames a second, slowest ${Math.round(w)} ms, sharpness ${world.scale.toFixed(2)}, aiming for ${Math.round(1000/gap)}, at ${p.toFixed(1)}`;n=w=0;t0=t;}requestAnimationFrame(tick);};requestAnimationFrame(tick);}
   world.render(p,0);back=()=>{world.render(p,0);show();};show();requestAnimationFrame(t=>{last=t;frame(t);});
 }
 start();
