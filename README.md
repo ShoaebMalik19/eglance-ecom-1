@@ -20,6 +20,7 @@ To put it online, serve this folder as it is with any static host.
 - `hero-*.jpg`: the opening picture shown while the scene loads
 - `still-w-*.jpg`, `still-t-*.jpg`: pictures of each section, used if the 3D scene can't draw
 - `brands.png`, `marketplaces.png`: logos used in the scene
+- `chair*`: the sample chair, rendered once and kept as pictures
 - `three.*.min.js`: three.js 0.184.0 (MIT licence)
 
 Add `#fps` to the address to see the live frame rate.

@@ -7,6 +7,7 @@ a{color:inherit}
 #stage img,#stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;object-fit:cover}
 #world{opacity:0}
 .live #world{opacity:1;transition:opacity 1s}
+.beat{contain:layout style}#route i{will-change:transform}
 /* the opening picture belongs to the opening only */
 .past #poster,.solid #poster,#hold[hidden]{display:none}
 #track{height:2660vh;pointer-events:none}

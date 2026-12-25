@@ -1,7 +1,7 @@
 // One world, one camera, one swarm of cards. Scroll position p is measured in screens.
 import * as THREE from 'three';
 import * as S from './shaders.js';
-import { faces, plates, photos } from './art.js';
+import { faces, plates, shots } from './art.js';
 import { CENTERS, SIGNS, TIERS, pack } from './formations.js';
 
 const lin=h=>{const c=new THREE.Color(h);return[c.r,c.g,c.b];};
@@ -66,17 +66,21 @@ const step=(p,a,b)=>Math.min(1,Math.max(0,(p-a)/(b-a)));
 export async function createWorld(canvas,{small,still,tick}){
   const r=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance',stencil:false,depth:false});
   r.autoClear=false;r.toneMapping=THREE.NoToneMapping;r.outputColorSpace=THREE.LinearSRGBColorSpace;
-  const N=small?8200:22000,rows=Math.ceil(N/256);
+  const float=r.extensions.has('EXT_color_buffer_float');const N=small?8200:22000,rows=Math.ceil(N/256);
   const rest=()=>new Promise(f=>setTimeout(f,0));
   // shared by every material, so the whole world changes light together
   const U={uZen:{value:new THREE.Vector3()},uMid:{value:new THREE.Vector3()},uHor:{value:new THREE.Vector3()},uSun:{value:new THREE.Vector3()},uSunDir:{value:new THREE.Vector3(0,0,-1)},uSea:{value:new THREE.Vector3()},uTime:{value:14},uFog:{value:.01},uNight:{value:0},uMirror:{value:1},uExpo:{value:1},uCam:{value:new THREE.Vector3()}};
   const mat=(v,f,u={},o={})=>new THREE.ShaderMaterial({vertexShader:v,fragmentShader:f,uniforms:{...U,...u},...o});
   const scene=new THREE.Scene(),bg=new THREE.Scene(),cam=new THREE.PerspectiveCamera(50,1,.12,900);
   const quad=new THREE.PlaneGeometry(2,2);const mk=(g,m)=>{const x=new THREE.Mesh(g,m);x.frustumCulled=false;return x;};
-  const skyM=mat(S.SKY_V,S.SKY_F,{uInvPV:{value:new THREE.Matrix4()},uCloud:{value:.5},uOct:{value:small?4:6}},{depthWrite:false,depthTest:false});bg.add(mk(quad,skyM));
+  const noiseT=new THREE.WebGLRenderTarget(512,512,{type:THREE.HalfFloatType,depthBuffer:false,wrapS:THREE.RepeatWrapping,wrapT:THREE.RepeatWrapping,generateMipmaps:true,minFilter:THREE.LinearMipmapLinearFilter,anisotropy:small?2:4});
+  const uRes={value:new THREE.Vector2()},cloudT=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,format:THREE.RGFormat,depthBuffer:false}),invPV={value:new THREE.Matrix4()};
+  const cloudM=mat(S.SKY_V,S.CLOUD_F,{uInvPV:invPV,uOct:{value:small?4:6},uNoise:{value:noiseT.texture}},{depthWrite:false,depthTest:false});bg.add(mk(quad,cloudM));
+  // drawn after everything solid, so only the sky you can see costs anything
+  const skyM=mat(S.SKY_V,S.SKY_F,{uInvPV:invPV,uCloud:{value:.5},uClouds:{value:cloudT.texture},uRes,uCS:{value:new THREE.Vector2(1,1)}},{depthWrite:false}),sky=mk(quad,skyM);sky.renderOrder=6;scene.add(sky);
   const refl=new THREE.WebGLRenderTarget(4,4,{type:THREE.HalfFloatType,depthBuffer:true});
-  const seaM=mat(S.SEA_V,S.SEA_F,{uSwell:{value:1},uRefl:{value:refl.texture},uRes:{value:new THREE.Vector2()},uHasRefl:{value:1},uTouch:{value:new THREE.Vector3()}});
-  const sea=mk(quad,seaM);sea.material.side=THREE.DoubleSide;scene.add(sea);
+  const seaM=mat(S.SEA_V,S.SEA_F,{uSwell:{value:1},uRefl:{value:refl.texture},uRes,uRS:{value:new THREE.Vector2(1,1)},uNoise:{value:noiseT.texture},uHasRefl:{value:1},uTouch:{value:new THREE.Vector3()}});
+  const sea=mk(quad,seaM);sea.material.side=THREE.DoubleSide;sea.renderOrder=5;scene.add(sea);
 
   // the swarm
   const rad=.09,geo=new THREE.InstancedBufferGeometry(),pos=[],uv=[],ix=[];pos.push(0,0,0);uv.push(.5,.5);
@@ -97,8 +101,9 @@ export async function createWorld(canvas,{small,still,tick}){
   const panel=(w,h,map,o={})=>{const m=mk(new THREE.PlaneGeometry(w,h),mat(S.PANEL_V,S.PANEL_F,{uMap:{value:map},uMap2:{value:o.map2||null},uFlip:{value:o.map2?1:0},uAlpha:{value:1},uGlow:{value:o.glow??.5},uHasMap:{value:1},uAspect:{value:w/h},uRad:{value:o.rad??.05},uColor:{value:new THREE.Vector3(1,1,1)}},{transparent:true,premultipliedAlpha:true,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor}));return m;};
   const block=(w,h,q,depth)=>{const sh=new THREE.Shape();sh.moveTo(-w/2+q,-h/2);sh.lineTo(w/2-q,-h/2);sh.absarc(w/2-q,-h/2+q,q,-Math.PI/2,0);sh.lineTo(w/2,h/2-q);sh.absarc(w/2-q,h/2-q,q,0,Math.PI/2);sh.lineTo(-w/2+q,h/2);sh.absarc(-w/2+q,h/2-q,q,Math.PI/2,Math.PI);sh.lineTo(-w/2,-h/2+q);sh.absarc(-w/2+q,-h/2+q,q,Math.PI,1.5*Math.PI);
     return mk(new THREE.ExtrudeGeometry(sh,{depth,bevelSize:.06,bevelThickness:.06,bevelSegments:4,curveSegments:14}),mat(S.PANEL_V,S.PANEL_F,{uMap:{value:null},uMap2:{value:null},uFlip:{value:0},uAlpha:{value:1},uGlow:{value:.62},uHasMap:{value:0},uAspect:{value:1},uRad:{value:0},uColor:{value:new THREE.Vector3(.93,.92,.90)}},{side:THREE.DoubleSide}));};
-  function buildListing(){
-    T=plates(photos(r,small?.7:1));
+  const pics=shots();
+  async function buildListing(){
+    T=await plates(await pics,rest);
     const slab=block(6.6,8.8,.42,.3);slab.position.z=-.42;listing.add(slab);
     const add=(w,h,y,map,o,from)=>{const m=panel(w,h,map,o);m.userData={y,from};listing.add(m);pl.push(m);return m;};
     const slots=panel(6.6,8.8,T.slots,{rad:0,glow:.6});slots.position.z=.0;listing.add(slots);
@@ -110,7 +115,7 @@ export async function createWorld(canvas,{small,still,tick}){
     bright.push(...[slab,slots,pl[0],pl[1],pl[2]].map(m=>[m.material.uniforms.uGlow,m.material.uniforms.uGlow.value+.16]));
     chair=panel(6.04*1.25,4.6*1.25,T.cut,{rad:0,glow:.78});listing.add(chair);
   }
-  buildListing();
+  await buildListing();
   // the same chair goes on: into an advert, a store and a post
   const life=[];{const at=(k,i,y,x,z)=>{const g=new THREE.Group();g.position.set(CENTERS[k][0]+x,y,CENTERS[k][2]+z);scene.add(g);life.push({g,i,pop:[]});return life[life.length-1];};
     const put=(l,m,x,y,z,pop)=>{m.position.set(x,y,z);l.g.add(m);m.renderOrder=pop?9:8;if(pop)l.pop.push([m,y,z]);return m;};const cut=w=>panel(w,w*1218/1600,T.cut,{rad:0,glow:.72});
@@ -130,23 +135,28 @@ export async function createWorld(canvas,{small,still,tick}){
   const wall=[];{const per=[10,9,9,9,10];let n=0;per.forEach((c,row)=>{for(let k=0;k<c;k++){const a=((k+.5)/c-.5)*2.36+0,R=TIERS[4-row].r-.09;wall.push({i:n++,p:new THREE.Vector3(Math.sin(a)*R,TIERS[4-row].y+1.18,-650+27-Math.cos(a)*R),n:new THREE.Vector3(-Math.sin(a),0,Math.cos(a)),w:4.5,h:2.8125,k:(a+1.2)/2.4});}});}
   const mk2=signs(wall,8,6,1,ab);
   tick?.(.75);await rest();
-  const cores=[];for(let k=1;k<=12;k++){const g=pack(k,N,rows,data,perm);if(g){const m=mk(g,mat(S.CORE_V,S.CORE_F,{uId:{value:k},uCenter:tileM.uniforms.uCenter,uIn:{value:0},uOut:{value:0},uTrans:tileM.uniforms.uTrans,uAmb:tileM.uniforms.uAmb},{side:THREE.DoubleSide}));m.visible=false;scene.add(m);cores[k]=m;}if(k%2===0){tick?.(.75+k*.02);await rest();}}
+  const cores=[];for(let k=1;k<=12;k++){const g=pack(k,N,rows,data,perm);if(g){const m=mk(g,mat(S.CORE_V,S.CORE_F,{uId:{value:k},uCenter:tileM.uniforms.uCenter,uIn:{value:0},uOut:{value:0},uTrans:tileM.uniforms.uTrans,uAmb:tileM.uniforms.uAmb},{side:THREE.DoubleSide}));m.visible=false;scene.add(m);cores[k]=m;}await rest();}
   dt.needsUpdate=true;
 
   // light that spills: bright parts are blurred down and added back
   const fs=new THREE.Scene(),fc=new THREE.OrthographicCamera(-1,1,1,-1,0,1),fq=mk(quad,null);fs.add(fq);
-  const down=mat(S.QUAD_V,S.DOWN_F,{uTex:{value:null},uPx:{value:new THREE.Vector2()},uThr:{value:0}},{depthTest:false,depthWrite:false});
+  const down=mat(S.QUAD_V,S.DOWN_F,{uTex:{value:null},uPx:{value:new THREE.Vector2()},uThr:{value:0},uS:{value:new THREE.Vector2(1,1)}},{depthTest:false,depthWrite:false});
   const up=mat(S.QUAD_V,S.UP_F,{uTex:{value:null},uPx:{value:new THREE.Vector2()},uGain:{value:1}},{depthTest:false,depthWrite:false,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneFactor});
-  const fin=mat(S.QUAD_V,S.FINAL_F,{uTex:{value:null},uBloom:{value:null},uBloomAmt:{value:.5},uShade:{value:new THREE.Vector3()},uEdge:{value:.6}},{depthTest:false,depthWrite:false});
-  let main=null,mips=[],W=1,H=1,scale=1,cssW=1,cssH=1;const cap=2;
+  const fin=mat(S.QUAD_V,S.FINAL_F,{uTex:{value:null},uBloom:{value:null},uBloomAmt:{value:.5},uShade:{value:new THREE.Vector3()},uEdge:{value:.6},uS:{value:new THREE.Vector2(1,1)},uPx:{value:new THREE.Vector2()}},{depthTest:false,depthWrite:false});
+  let main=null,mips=[],W=1,H=1,top=1,scale=1,cssW=1,cssH=1,w0=0,h0=0;const cap=2,one=new THREE.Vector2(1,1);const noiseM=mat(S.QUAD_V,S.NOISE_F,{},{depthTest:false,depthWrite:false});const table=()=>{fq.material=noiseM;r.setRenderTarget(noiseT);r.render(fs,fc);r.setRenderTarget(null);};table();
   const pass=(m,t)=>{fq.material=m;r.setRenderTarget(t);r.render(fs,fc);};
   // resizing blanks the canvas, so it only ever happens inside render(), right before the new picture is drawn
   let dirty=true;
-  function size(){dirty=false;W=Math.max(2,Math.round(cssW*Math.min(devicePixelRatio||1,cap)*scale));H=Math.max(2,Math.round(cssH*Math.min(devicePixelRatio||1,cap)*scale));
+  // top: the largest picture this device gets. scale: how much of it is in use right now. changing scale costs nothing, so it never causes a hitch
+  function size(){dirty=false;const d=Math.min(devicePixelRatio||1,cap)*top;W=Math.max(2,Math.round(cssW*d));H=Math.max(2,Math.round(cssH*d));cam.aspect=cssW/cssH;if(W===w0&&H===h0){view();return;}w0=W;h0=H;
     r.setPixelRatio(1);r.setSize(W,H,false);main?.dispose();mips.forEach(m=>m.dispose());
-    main=new THREE.WebGLRenderTarget(W,H,{type:THREE.HalfFloatType,samples:small?2:4});mips=[];
-    let w=W,h=H;for(let i=0;i<(small?5:6);i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);mips.push(new THREE.WebGLRenderTarget(w,h,{type:THREE.HalfFloatType,depthBuffer:false}));}
-    refl.setSize(Math.max(2,W>>1),Math.max(2,H>>1));seaM.uniforms.uRes.value.set(W,H);cam.aspect=cssW/cssH;}
+    const lean=float?{type:THREE.UnsignedInt101111Type,format:THREE.RGBFormat}:{type:THREE.HalfFloatType};
+    main=new THREE.WebGLRenderTarget(W,H,{...lean,samples:d>=1.45||small?2:4,resolveDepthBuffer:false});mips=[];
+    let w=W,h=H;for(let i=0;i<(small?5:6);i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);mips.push(new THREE.WebGLRenderTarget(w,h,{...lean,depthBuffer:false}));}
+    refl.setSize(Math.max(2,W>>1),Math.max(2,H>>1));cloudT.setSize(Math.max(2,W>>1),Math.max(2,H>>1));view();}
+  function view(){const w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale));uRes.value.set(w,h);
+    for(const t of[main,refl,cloudT]){const a=t===main?w:Math.max(2,w>>1),b=t===main?h:Math.max(2,h>>1);t.viewport.set(0,0,a,b);t.scissor.set(0,0,a,b);t.scissorTest=true;}
+    fin.uniforms.uS.value.set(w/W,h/H);fin.uniforms.uPx.value.set(1/W,1/H);seaM.uniforms.uRS.value.set(refl.viewport.z/refl.width,refl.viewport.w/refl.height);skyM.uniforms.uCS.value.copy(seaM.uniforms.uRS.value);}
   const cv=[],lv=[],look=new THREE.Vector3(),ndc=new THREE.Vector2(9,9),ptr={x:0,y:0,tx:0,ty:0,on:0,ton:0,shock:0};
   const hit=new THREE.Vector3();
   function pose(p){
@@ -164,7 +174,11 @@ export async function createWorld(canvas,{small,still,tick}){
   }
   return {U,CAM,LIGHT,r,N,small,cam,scene,ptr,
     resize(w,h){cssW=w;cssH=h;dirty=true;},
-    quality(k){scale=k;dirty=true;},get scale(){return scale;},
+    again(){table();dirty=true;},limit(k){top=k;scale=1;dirty=true;},quality(k){scale=k;dirty=true;},get scale(){return scale;},get top(){return top;},
+    // everything a section needs is compiled and sent to the graphics card before the page goes live, so no first visit ever stalls
+    async warm(list){if(dirty)size();await r.compileAsync(scene,cam);const k=scale;this.quality(.12);for(const q of list){this.render(q,0);await rest();}this.quality(k);},
+    // draws and waits for the graphics card, to learn how fast this device is
+    time(p,n=3){const gl=r.getContext(),b=new Uint8Array(4),go=()=>{this.render(p,0);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,b);};go();const t=performance.now();for(let i=0;i<n;i++)go();return(performance.now()-t)/n;},
     fewer(){geo.instanceCount=Math.max(4500,Math.round(geo.instanceCount*.8));tileM.uniforms.uGrow.value=Math.sqrt(N/geo.instanceCount);},
     render(p,dt){
       if(dirty)size();
@@ -172,9 +186,9 @@ export async function createWorld(canvas,{small,still,tick}){
       const c=lv;U.uZen.value.set(c[0],c[1],c[2]);U.uMid.value.set(c[3],c[4],c[5]);U.uHor.value.set(c[6],c[7],c[8]);U.uSun.value.set(c[9],c[10],c[11]).multiplyScalar(c[12]);
       const el=c[13],az=c[14];U.uSunDir.value.set(Math.sin(az)*Math.cos(el),Math.sin(el),-Math.cos(az)*Math.cos(el)).normalize();
       U.uSea.value.set(c[15],c[16],c[17]);U.uFog.value=c[18];skyM.uniforms.uCloud.value=c[19];U.uNight.value=c[20];seaM.uniforms.uSwell.value=c[21];U.uExpo.value=c[22];
-      U.uCam.value.copy(cam.position);skyM.uniforms.uInvPV.value.copy(cam.matrixWorld).multiply(cam.projectionMatrixInverse);
+      U.uCam.value.copy(cam.position);invPV.value.copy(cam.matrixWorld).multiply(cam.projectionMatrixInverse);
       // pointer
-      const k=1-Math.exp(-dt*7);ptr.x+=(ptr.tx-ptr.x)*k;ptr.y+=(ptr.ty-ptr.y)*k;ptr.on+=(ptr.ton-ptr.on)*(1-Math.exp(-dt*4));if(ptr.shock>0){ptr.shock+=dt*.75;if(ptr.shock>=1)ptr.shock=0;}
+      const k=1-Math.exp(-dt*9);ptr.x+=(ptr.tx-ptr.x)*k;ptr.y+=(ptr.ty-ptr.y)*k;ptr.on+=(ptr.ton-ptr.on)*(1-Math.exp(-dt*4));if(ptr.shock>0){ptr.shock+=dt*.75;if(ptr.shock>=1)ptr.shock=0;}
       const u=tileM.uniforms;const d=u.uRayD.value.set(ptr.x,-ptr.y,.5).unproject(cam).sub(cam.position).normalize();u.uRayO.value.copy(cam.position);u.uPush.value=ptr.on*.9;u.uShock.value=ptr.shock;
       if(d.y<-.02){const q=-cam.position.y/d.y;hit.copy(cam.position).addScaledVector(d,q);seaM.uniforms.uTouch.value.set(hit.x,hit.z,ptr.on*Math.exp(-q*.03));}else seaM.uniforms.uTouch.value.z*=.9;
       // the listing puts itself together
@@ -189,12 +203,12 @@ export async function createWorld(canvas,{small,still,tick}){
       mk1.visible=p>17.6&&p<22;mk1.material.uniforms.uShow.value=step(p,18,18.8);mk1.material.uniforms.uLit.value=1;
       mk2.visible=p>21.3&&p<24.6;mk2.material.uniforms.uShow.value=step(p,21.6,22.4)*(1-step(p,24.1,24.5));
       // 1 the reflection: the same world drawn upside down under the water
-      const m2=mk2.visible;mk2.visible=false;sea.visible=false;const parts=cam.aspect<.95?listing.children.map(m=>[m,m.visible]):[];parts.forEach(q=>q[0].visible=false);U.uMirror.value=-1;r.setRenderTarget(refl);r.setClearColor(0,0);r.clear();r.render(scene,cam);
+      const m2=mk2.visible;mk2.visible=false;sea.visible=sky.visible=false;const parts=cam.aspect<.95?listing.children.map(m=>[m,m.visible]):[];parts.forEach(q=>q[0].visible=false);U.uMirror.value=-1;r.setRenderTarget(refl);r.setClearColor(0,0);r.clear();r.render(scene,cam);
       parts.forEach(q=>q[0].visible=q[1]);
       // 2 the world
-      mk2.visible=m2;sea.visible=true;U.uMirror.value=1;r.setRenderTarget(main);r.clear();r.render(bg,cam);r.render(scene,cam);
+      mk2.visible=m2;sea.visible=sky.visible=true;U.uMirror.value=1;r.setRenderTarget(cloudT);r.render(bg,cam);r.setRenderTarget(main);r.clear();r.render(scene,cam);
       // 3 the glow
-      let src=main;mips.forEach((m,i)=>{down.uniforms.uTex.value=src.texture;down.uniforms.uPx.value.set(1/src.width,1/src.height);down.uniforms.uThr.value=i?0:1.05;pass(down,m);src=m;});
+      let src=main;mips.forEach((m,i)=>{down.uniforms.uTex.value=src.texture;down.uniforms.uPx.value.set(1/src.width,1/src.height);down.uniforms.uThr.value=i?0:1.05;down.uniforms.uS.value.copy(i?one:fin.uniforms.uS.value);pass(down,m);src=m;});
       for(let i=mips.length-1;i>0;i--){up.uniforms.uTex.value=mips[i].texture;up.uniforms.uPx.value.set(1/mips[i].width,1/mips[i].height);up.uniforms.uGain.value=.85;pass(up,mips[i-1]);}
       {const tall=cam.aspect<.95,mid=p>7.8&&p<10.3||p>17.9&&p<24.1;fin.uniforms.uShade.value.set(tall||mid?0:.86,tall?.95:p>17.9&&p<21?.95:mid?.82:.25,.42);fin.uniforms.uEdge.value=tall?.7+.12*(1-step(p,.6,1.6))+(cssH<720?.1:0):p>17.9&&p<21?.74:.62;}fin.uniforms.uTex.value=main.texture;fin.uniforms.uBloom.value=mips[0].texture;fin.uniforms.uBloomAmt.value=.15+.12*U.uNight.value;pass(fin,null);
     }};
