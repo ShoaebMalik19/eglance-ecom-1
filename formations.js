@@ -33,12 +33,14 @@ function maskOf({W,H,r}){const d=new Uint8Array(W*H);let i=0,on=0,n=0;for(const 
 let tidy=false;const isClean=p=>p.clean??(tidy&&Array.isArray(p.tint)&&p.tint[0]>=0&&!p.mask&&!p.core&&!p.smooth);
 let seen=[];
 function fill(patches,N,delay){seen.push(...patches);patches=patches.filter(p=>!p.smooth); // tile the patches with about N cards, brick by brick
-  const area=patches.reduce((a,p)=>a+p.w*p.h*(p.mask?p.mask.frac:1)*(p.dense||1),0);let k=1,out;
-  for(let t=0;t<7;t++){const px=Math.sqrt(area/(N*1.3333))*k;out=[];
-    for(const p of patches){const q=px/Math.sqrt(p.dense||1),c=Math.max(1,Math.round(p.w/q)),r=Math.max(1,Math.round(p.h/(q*1.3333)));
-      for(let j=0;j<r;j++)for(let i=0;i<c;i++){let u=(i+.5)/c,v=(j+.5)/r;if(p.mask&&!p.mask(u,v))continue;let cap=9;if(isClean(p)){cap=.8*Math.min(p.wrap?9:p.w/.75,p.h);const m=Math.min(cap,q*1.34)*.5;if(!p.wrap)u=.5+(u-.5)*Math.max(0,1-2*m*.8/p.w);if(!p.closed)v=.5+(v-.5)*Math.max(0,1-2*m/p.h);}const a=p.at(u,v);
-        out.push({...a,s:Math.min(cap,Math.max(p.h/r,p.w/c*1.3333)*(p.fit||.93)),tint:typeof p.tint==='function'?p.tint(u,v):p.tint,g:p.g||0,delay:p.delay!==undefined?(typeof p.delay==='function'?p.delay(u,v):p.delay):undefined});}}
-    if(out.length<=N)break;k*=Math.sqrt(out.length/N)*1.004;}
+  // find the card size by counting alone, then lay the cards out once
+  const area=patches.reduce((a,p)=>a+p.w*p.h*(p.mask?p.mask.frac:1)*(p.dense||1),0),out=[];let k=1,px;
+  const grid=p=>{const q=px/Math.sqrt(p.dense||1);return[q,Math.max(1,Math.round(p.w/q)),Math.max(1,Math.round(p.h/(q*1.3333)))];};
+  for(let t=0;t<7;t++){px=Math.sqrt(area/(N*1.3333))*k;let n=0;for(const p of patches){const [,c,r]=grid(p);if(!p.mask){n+=c*r;continue;}for(let j=0;j<r;j++)for(let i=0;i<c;i++)if(p.mask((i+.5)/c,(j+.5)/r))n++;}
+    if(n<=N)break;k*=Math.sqrt(n/N)*1.004;}
+  for(const p of patches){const [q,c,r]=grid(p),clean=isClean(p);
+    for(let j=0;j<r;j++)for(let i=0;i<c;i++){let u=(i+.5)/c,v=(j+.5)/r;if(p.mask&&!p.mask(u,v))continue;let cap=9;if(clean){cap=.8*Math.min(p.wrap?9:p.w/.75,p.h);const m=Math.min(cap,q*1.34)*.5;if(!p.wrap)u=.5+(u-.5)*Math.max(0,1-2*m*.8/p.w);if(!p.closed)v=.5+(v-.5)*Math.max(0,1-2*m/p.h);}const a=p.at(u,v);
+      out.push({p:a.p,n:a.n,up:a.up,s:Math.min(cap,Math.max(p.h/r,p.w/c*1.3333)*(p.fit||.93)),tint:typeof p.tint==='function'?p.tint(u,v):p.tint,g:p.g||0,delay:p.delay!==undefined?(typeof p.delay==='function'?p.delay(u,v):p.delay):undefined});}}
   return out;
 }
 // what is left over floats on the water as lanes, all moving the same way
@@ -140,15 +142,20 @@ function pack(k,N,rows,data,perm){ // write place k into the shared texture
   const C=V(...CENTERS[k]),list=(seen=[],tidy=k>2&&k<10&&k!==6,BUILD[k](N,C)),m=new THREE.Matrix4(),q=new THREE.Quaternion(),X=V(),Y=V();const off=(k-1)*rows*768*4;
   for(let i=0;i<N;i++){const e=list[i%list.length],dup=i>=list.length,j=perm[i],o=off+(Math.floor(j/256)*768+(j%256)*3)*4;
     X.crossVectors(e.up,e.n).normalize();Y.crossVectors(e.n,X);m.makeBasis(X,Y,e.n);q.setFromRotationMatrix(m);
-    data.set([e.p.x,e.p.y,e.p.z,(dup?0:Math.min(e.s,9))+(e.g||0)*10,q.x,q.y,q.z,q.w,...(e.tint||[-1,0,0]),e.delay===undefined?rnd():Math.min(1,e.delay+.06*rnd())],o);}
+    data[o]=e.p.x;data[o+1]=e.p.y;data[o+2]=e.p.z;data[o+3]=(dup?0:Math.min(e.s,9))+(e.g||0)*10;data[o+4]=q.x;data[o+5]=q.y;data[o+6]=q.z;data[o+7]=q.w;const c=e.tint;data[o+8]=c?c[0]:-1;data[o+9]=c?c[1]:0;data[o+10]=c?c[2]:0;data[o+11]=e.delay===undefined?rnd():Math.min(1,e.delay+.06*rnd());}
   return k>2?core(seen):null;
 }
 // the same patches again as one smooth surface, just under the cards
-function core(patches){const P=[],Nn=[],T=[],I=[],Ix=[];
-  for(const q0 of patches){if(q0.nocore)continue;const q=q0.core?{...q0,mask:null,...q0.core}:q0,cu=q.cu||(q.mask?q.res||Math.min(330,Math.round(q.w*(q.w<3?46:19))):56),cv=q.cu&&q.cv?q.cv:(q.mask?Math.round(cu*q.h/q.w):28),cl=isClean(q),deep=cl?-.06:q.deep??.05,b=P.length/3,gu=cl&&!q.wrap?1+.12/q.w:1,gv=cl&&!q.closed?1+.12/q.h:1;
-    for(let j=0;j<=cv;j++)for(let i=0;i<=cu;i++){const u=i/cu,v=j/cv,a=q.at(.5+(u-.5)*gu,.5+(v-.5)*gv),k=q.coreTint||(typeof q.tint==='function'?q.tint(Math.min(.9999,u),v):q.tint)||[.80,.78,.73];a.p.addScaledVector(a.n,-deep);P.push(a.p.x,a.p.y,a.p.z);Nn.push(a.n.x,a.n.y,a.n.z);T.push(...k);I.push(Math.min(1,typeof q.delay==='function'?q.delay(u,v):q.delay??.5),q.g||0);}
-    for(let j=0;j<cv;j++)for(let i=0;i<cu;i++){if(q.mask&&!q.mask((i+.5)/cu,(j+.5)/cv))continue;const o=b+j*(cu+1)+i;Ix.push(o,o+1,o+cu+2,o,o+cu+2,o+cu+1);}}
-  return{p:new Float32Array(P),n:new Float32Array(Nn),t:new Float32Array(T),i:new Float32Array(I),ix:new Uint32Array(Ix)};}
+function core(patches){const list=patches.filter(q=>!q.nocore).map(q0=>{const q=q0.core?{...q0,mask:null,...q0.core}:q0,cu=q.cu||(q.mask?q.res||Math.min(330,Math.round(q.w*(q.w<3?46:19))):56);return[q,cu,q.cu&&q.cv?q.cv:(q.mask?Math.round(cu*q.h/q.w):28)];});
+  const nv=list.reduce((a,[,c,r])=>a+(c+1)*(r+1),0),P=new Float32Array(nv*3),Nn=new Float32Array(nv*3),T=new Float32Array(nv*3),I=new Float32Array(nv*2),Ix=new Uint32Array(list.reduce((a,[,c,r])=>a+c*r*6,0));let b=0,x=0;
+  const on=new Uint8Array(4e5);
+  for(const [q,cu,cv] of list){const cl=isClean(q),deep=cl?-.06:q.deep??.05,gu=cl&&!q.wrap?1+.12/q.w:1,gv=cl&&!q.closed?1+.12/q.h:1,w=cu+1,m=q.mask;if(m)on.fill(0);
+    for(let j=0;j<cv;j++)for(let i=0;i<cu;i++){const o=j*w+i;if(m){if(!m((i+.5)/cu,(j+.5)/cv))continue;on[o]=on[o+1]=on[o+w]=on[o+w+1]=1;}const k=b+o;Ix[x]=k;Ix[x+1]=k+1;Ix[x+2]=k+w+1;Ix[x+3]=k;Ix[x+4]=k+w+1;Ix[x+5]=k+w;x+=6;}
+    // corners nothing is hung on are left out
+    for(let j=0;j<=cv;j++)for(let i=0;i<=cu;i++){const o=j*w+i;if(m&&!on[o])continue;const u=i/cu,v=j/cv,a=q.at(.5+(u-.5)*gu,.5+(v-.5)*gv),k=q.coreTint||(typeof q.tint==='function'?q.tint(Math.min(.9999,u),v):q.tint)||[.80,.78,.73],e=(b+o)*3,d=(b+o)*2;
+      P[e]=a.p.x-a.n.x*deep;P[e+1]=a.p.y-a.n.y*deep;P[e+2]=a.p.z-a.n.z*deep;Nn[e]=a.n.x;Nn[e+1]=a.n.y;Nn[e+2]=a.n.z;T[e]=k[0];T[e+1]=k[1];T[e+2]=k[2];I[d]=Math.min(1,typeof q.delay==='function'?q.delay(u,v):q.delay??.5);I[d+1]=q.g||0;}
+    b+=(cu+1)*(cv+1);}
+  return{p:P,n:Nn,t:T,i:I,ix:Ix.slice(0,x)};}
 // a number of its own for every card, and the order they are dealt in
 export function deal(N){const sd=new Float32Array(N*4);let s=99;const r=()=>{s=(s*48271)%2147483647;return s/2147483647;};for(let i=0;i<N*4;i++)sd[i]=r();
   const perm=Uint32Array.from({length:N},(_,i)=>i);for(let i=N-1;i>0;i--){const j=Math.floor(r()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]];}return{sd,perm};}

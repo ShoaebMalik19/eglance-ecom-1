@@ -45,6 +45,7 @@ words(want());
 
 let world=null;
 // ---- the start. a loader made of the page's own sea and mark covers the work, and leaves only once the scene runs evenly ----
+clearTimeout(window.__late);
 const small=Math.min(innerWidth,innerHeight)<760||(navigator.hardwareConcurrency||8)<=4&&matchMedia('(pointer:coarse)').matches;
 const code=import('./world.js'),got=gather(small);code.catch(()=>0);
 const load=$('#load'),placed=new Set;
@@ -52,7 +53,7 @@ const load=$('#load'),placed=new Set;
 const done=k=>{if(!load||placed.has(k))return;placed.add(k);performance.mark('eg-'+k);load.dataset.n=placed.size;};
 const block=e=>{if(e.type==='keydown'&&!/^(Arrow|Page|Home|End| )/.test(e.key)||e.target.closest?.('#load a,#load button'))return;e.preventDefault();};
 if(load)for(const e of['wheel','touchmove','keydown'])addEventListener(e,block,{passive:false});
-const open=()=>{performance.mark('eg-open');clearTimeout(window.__late);root.classList.remove('loading');for(const e of['wheel','touchmove','keydown'])removeEventListener(e,block,{passive:false});if(load){load.classList.add('go');setTimeout(()=>load.remove(),1500);}};
+const open=()=>{performance.mark('eg-open');root.classList.remove('loading');for(const e of['wheel','touchmove','keydown'])removeEventListener(e,block,{passive:false});if(load){load.classList.add('go');setTimeout(()=>load.remove(),1500);}};
 const poster=()=>{const i=$('#poster');if(!i.src)i.src=`hero-${innerWidth/innerHeight<.95?'tall':'wide'}.jpg`;};
 const flat=()=>{poster();root.classList.remove('live','solid');unhold();root.classList.remove('past');root.classList.add('flat');open();};
 $('#load button')?.addEventListener('click',()=>{quit=true;flat();});let quit=false;

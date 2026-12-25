@@ -19,8 +19,10 @@ To put it online, serve this folder as it is with any static host.
 - `world.js`, `formations.js`, `shaders.js`, `art.js`: the 3D scene
 - `hero-*.jpg`: the opening picture shown while the scene loads
 - `still-w-*.jpg`, `still-t-*.jpg`: pictures of each section, used if the 3D scene can't draw
-- `brands.png`, `marketplaces.png`: logos used in the scene
+- `brands.webp`, `marketplaces.webp`: logos used in the scene
 - `chair*`: the sample chair, rendered once and kept as pictures
 - `three.*.min.js`: three.js 0.184.0 (MIT licence)
 
 Add `#fps` to the address to see the live frame rate.
+
+How it starts: `index.html` puts up the loader, `main.js` lifts it. `gather.js` fetches the pictures and has `layout.js` (a worker) place the cards; `masks.js` holds the lettering they form. Files ending in `-s` are the half-size pictures phones use. `urbanist.woff2` is the Urbanist font (SIL Open Font License).
