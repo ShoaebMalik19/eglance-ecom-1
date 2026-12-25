@@ -1,3 +1,4 @@
+import { gather } from './gather.js';
 const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],root=document.documentElement;
 const LAST=25.6;
 const SERVICES=[
@@ -37,23 +38,35 @@ function words(p){
 }
 // whenever the live scene can't draw (still loading, or the device took the graphics away) a picture of the right section stands in
 const HOLD=[0,2.2,4.3,5.6,7.2,9.2,11.3,12.3,13.3,14.3,15.3,16.3,17.3,18.9,20.3,22.5,25.6],holdEl=$('#hold');let holdK=0;
-function backdrop(p){let k=0;HOLD.forEach((q,i)=>{if(Math.abs(q-p)<Math.abs(HOLD[k]-p))k=i;});root.classList.toggle('past',k>0);if(k===holdK)return;holdK=k;if(!k){holdEl.hidden=true;return;}
+function backdrop(p){let k=0;HOLD.forEach((q,i)=>{if(Math.abs(q-p)<Math.abs(HOLD[k]-p))k=i;});root.classList.toggle('past',k>0);if(k===holdK&&k)return;holdK=k;if(!k){poster();holdEl.hidden=true;return;}
   const i=new Image();i.onload=()=>{if(holdK===k){holdEl.src=i.src;holdEl.hidden=false;}};i.src=`still-${innerWidth/innerHeight<.95?'t':'w'}-${k}.jpg`;}
 const unhold=()=>{holdK=0;holdEl.hidden=true;};
-removeEventListener('scroll',window.__early);words(want());backdrop(want());addEventListener('scroll',()=>{if(!world){words(want());backdrop(want());}},{passive:true});
+words(want());
 
-let world=null;const code=import('./world.js');code.catch(()=>0);
+let world=null;
+// ---- the start. a loader made of the page's own sea and mark covers the work, and leaves only once the scene runs evenly ----
+const small=Math.min(innerWidth,innerHeight)<760||(navigator.hardwareConcurrency||8)<=4&&matchMedia('(pointer:coarse)').matches;
+const code=import('./world.js'),got=gather(small);code.catch(()=>0);
+const load=$('#load'),placed=new Set;
+// each stroke of the mark is one real piece of the work, and the sun comes up with them
+const done=k=>{if(!load||placed.has(k))return;placed.add(k);load.dataset.n=placed.size;};
+const block=e=>{if(e.type==='keydown'&&!/^(Arrow|Page|Home|End| )/.test(e.key)||e.target.closest?.('#load a,#load button'))return;e.preventDefault();};
+if(load)for(const e of['wheel','touchmove','keydown'])addEventListener(e,block,{passive:false});
+const open=()=>{clearTimeout(window.__late);root.classList.remove('loading');for(const e of['wheel','touchmove','keydown'])removeEventListener(e,block,{passive:false});if(load){load.classList.add('go');setTimeout(()=>load.remove(),1500);}};
+const poster=()=>{const i=$('#poster');if(!i.src)i.src=`hero-${innerWidth/innerHeight<.95?'tall':'wide'}.jpg`;};
+const flat=()=>{poster();root.classList.remove('live','solid');unhold();root.classList.remove('past');root.classList.add('flat');open();};
+$('#load button')?.addEventListener('click',()=>{quit=true;flat();});let quit=false;
+code.then(()=>done('code'),()=>0);got.cards.then(()=>done('cards'),()=>0);
 async function start(){
   const cv=$('#world');
   try{if(!document.createElement('canvas').getContext('webgl2'))throw Error('no webgl2');
     const [{createWorld}]=await Promise.all([code,document.fonts?.load('600 40px Urbanist').catch(()=>0)]);
-    const small=Math.min(innerWidth,innerHeight)<760||(navigator.hardwareConcurrency||8)<=4&&matchMedia('(pointer:coarse)').matches;
-    world=await createWorld(cv,{small,still});
-  }catch(err){console.warn('3D is off:',err);if(!world){unhold();root.classList.remove('past');root.classList.add('flat');return;}}
+    world=await createWorld(cv,{small,still,got,tick:done});if(quit)return;done('pictures');
+  }catch(err){console.warn('3D is off:',err);flat();return;}
   let bw=1,bh=1;const fit=()=>{const b=$('#stage').getBoundingClientRect();bw=b.width;bh=b.height;measure();world.resize(bw,bh);};fit();
   let rz;addEventListener('resize',()=>{clearTimeout(rz);rz=setTimeout(fit,120);});
   // once the scene covers the screen nothing is left behind it; if the graphics are taken away the right picture comes back
-  let lost=false,cover;const show=()=>{root.classList.add('live');clearTimeout(cover);cover=setTimeout(()=>{unhold();root.classList.add('solid');},1100);};
+  let lost=false,cover;const show=()=>{root.classList.add('live');clearTimeout(cover);cover=setTimeout(()=>{unhold();root.classList.add('solid');},load&&!load.isConnected?1100:0);};
   cv.addEventListener('webglcontextlost',()=>{lost=true;clearTimeout(cover);backdrop(want());root.classList.remove('live','solid');});
   cv.addEventListener('webglcontextrestored',()=>{lost=false;fit();world.again();back();});
   let back=()=>{};
@@ -78,12 +91,13 @@ async function start(){
     return hold??g;};
   let p=want(),last=performance.now(),held=false;
   const stops=[0,2,4.4,5.6,6.4,7.2,9.2,...[0,1,2,3,4,5,6].map(i=>11.3+i),19,20.4,22.6,LAST];
-  await world.warm([...stops,3.4,17.9,24]);
+  await world.warm([...stops,3.4,17.9,24]);if(quit)return;done('sections');
   // find out how fast this device is before anyone sees a frame, and start at a size it can keep up with
-  {let ms=world.time(2);if(ms>12){world.lighten();ms=world.time(2);}if(ms>26){world.limit(Math.max(.6,Math.sqrt(20/ms)));ms=world.time(2);}world.quality(Math.max(.62,Math.min(1,Math.sqrt(15/ms))));}
+  let cost=0;{let ms=world.time(2);if(ms>12){world.lighten();ms=world.time(2);}if(ms>26){world.limit(Math.max(.6,Math.sqrt(20/ms)));ms=world.time(2);}world.quality(Math.max(.62,Math.min(1,Math.sqrt(15/ms))));cost=ms*world.scale;}
+  if(quit)return;
   // reduced motion: no flying. The view cuts softly between finished pictures
   if(still){let cur=-1;const pick=()=>{const w=want();let s=stops[0];for(const q of stops)if(Math.abs(q-w)<Math.abs(s-w))s=q;if(s===cur)return;cur=s;words(s);if(lost)backdrop(s);else world.render(s,0);};
-    pick();addEventListener('scroll',pick,{passive:true});addEventListener('resize',()=>setTimeout(()=>world.render(cur,0),200));back=()=>{world.render(cur,0);show();};show();return;}
+    pick();addEventListener('scroll',pick,{passive:true});addEventListener('resize',()=>setTimeout(()=>world.render(cur,0),200));back=()=>{world.render(cur,0);show();};show();open();return;}
   window.__at=(q,t)=>{if(!held)world.limit(1);held=true;if(t!==undefined)world.U.uTime.value=t;world.render(q,0);words(q);};
   // steady frames matter more than the last bit of sharpness. count late frames, ease the size down when there are several, and creep back up only while all is calm
   let per=16.7,n=0,late=0,calm=0,bad=9,again=0,wait=8e3,iv=[],stuck=0;
@@ -91,20 +105,24 @@ async function start(){
     iv.sort((a,b)=>a-b);const usual=iv[8];per=Math.max(6.9,usual<per?usual:per+(usual-per)*.1);
     // a fast screen this device can't fill is better served by an even 60
     if(per<12&&world.scale<.72&&late>5)per=16.7;
+    // a phone saving battery only shows 30 frames a second. if drawing is quick, that is the screen's choice, so keep the picture sharp
+    if(late>4&&usual>31&&usual<35&&iv[32]-iv[6]<4&&cost<13){per=33.3;n=late=0;iv=[];return;}
     if(late>4){calm=0;bad=world.scale;again=now+wait;wait=Math.min(12e4,wait*2);if(!world.plain)world.lighten();else if(world.scale>.63)world.quality(Math.max(.62,world.scale*(late>16?.84:.92)));else{world.fewer();
         // nothing left to give, so this screen simply runs slower (a phone saving battery): settle there and look good
         if(++stuck===3){per=usual;world.quality(.8);}}}
     else if(late<2&&++calm>3&&world.scale<1&&(world.scale*1.05<bad||now>again)){calm=0;world.quality(Math.min(1,world.scale*1.05));}
     n=late=0;iv=[];};
-  const frame=now=>{requestAnimationFrame(frame);if(held)return;const raw=now-last;last=now;const dt=Math.min(.05,raw/1000);
+  // behind the loader the scene already runs for real. it is shown after ten even frames in a row, or after a second of trying
+  let opened=false,even=0,since=0;const settle=(ms,now)=>{since||=now;even=ms<per*1.6?even+1:0;if(even<10&&now-since<1000)return;opened=true;last=now;requestAnimationFrame(open);};
+  const frame=now=>{if(quit)return;requestAnimationFrame(frame);if(held)return;const raw=now-last;last=now;const dt=Math.min(.05,raw/1000);
     // a spring with no overshoot, solved exactly, so it feels the same at any frame rate. a finger is followed closely, a mouse wheel is smoothed a little more
     const g=aim(dt),w=hold!==null?5.5:touch?30:14;om+=(w-om)*(w<om?1:1-Math.exp(-dt*10));const e=p-g,t=(vel+om*e)*dt,x=Math.exp(-om*dt);p=g+(e+t)*x;vel=(vel-om*t)*x;if(Math.abs(p-g)<.0002&&Math.abs(vel)<.001){p=g;vel=0;}
-    words(p);if(!root.classList.contains('solid'))backdrop(p);if(lost)return;
-    world.render(p,dt);if(raw<250)pace(raw,now);
+    words(p);if(lost){backdrop(p);return;}
+    world.render(p,dt);if(opened)pace(raw<250?raw:per,now);else settle(raw,now);
   };
   // open the page with #fps to see the live frame rate
   if(location.hash==='#fps'){const b=document.createElement('output');b.style.cssText='position:fixed;z-index:9;right:20px;bottom:20px;padding:8px 14px;background:#000;color:#fff;font:600 16px system-ui';document.body.append(b);
     let n=0,w=0,t0=performance.now(),lp=t0;const tick=t=>{n++;w=Math.max(w,t-lp);lp=t;if(t-t0>1000){b.textContent=`${Math.round(n*1000/(t-t0))} frames a second, slowest ${Math.round(w)} ms, sharpness ${world.scale.toFixed(2)}, at ${p.toFixed(1)}`;n=w=0;t0=t;}requestAnimationFrame(tick);};requestAnimationFrame(tick);}
-  world.render(p,0);back=()=>{world.render(p,0);show();};requestAnimationFrame(t=>{last=t;show();frame(t);});
+  world.render(p,0);back=()=>{world.render(p,0);show();};show();requestAnimationFrame(t=>{last=t;frame(t);});
 }
-if(document.readyState==='complete')setTimeout(start,60);else addEventListener('load',()=>setTimeout(start,60));
+start();

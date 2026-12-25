@@ -1,6 +1,8 @@
 // Where every card goes in every place. Each place is laid out once, as positions,
 // directions and tints, then the shader flies the cards from one to the next.
-import * as THREE from 'three';
+// Runs inside a worker, so it never touches the page.
+import * as THREE from './three.core.min.js';
+import { MASKS } from './masks.js';
 export const CENTERS=[[0,0,0],[0,5,-112],[0,0,-200],...[0,1,2,3,4,5,6].map(i=>[0,6.4,-290-i*26]),[0,0,-540],[0,6,-650],[0,9.6,-735]];
 const V=(x,y,z)=>new THREE.Vector3(x,y,z);
 const lin=h=>{const c=new THREE.Color(h);return[c.r,c.g,c.b];};
@@ -24,9 +26,8 @@ const tube=(a,b,r,x={})=>{const d=b.clone().sub(a),L=d.length(),e=d.clone().norm
     if(l<0){const k=-l/r;return{p:a.clone().addScaledVector(rad,r*Math.cos(k)).addScaledVector(e,-r*Math.sin(k)),n:rad.clone().multiplyScalar(Math.cos(k)).addScaledVector(e,-Math.sin(k)),up:e};}
     if(l>L){const k=(l-L)/r;return{p:b.clone().addScaledVector(rad,r*Math.cos(k)).addScaledVector(e,r*Math.sin(k)),n:rad.clone().multiplyScalar(Math.cos(k)).addScaledVector(e,Math.sin(k)),up:e};}
     return{p:a.clone().addScaledVector(e,l).addScaledVector(rad,r),n:rad,up:e};},...x};};
-function maskFrom(draw,W=900,H=600){const c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d',{willReadFrequently:true});draw(g,W,H);const d=g.getImageData(0,0,W,H).data;
-  let n=0;for(let i=3;i<d.length;i+=4)if(d[i]>127)n++;
-  const f=(u,v)=>{const i=(Math.min(H-1,Math.floor((1-v)*H))*W+Math.min(W-1,Math.floor(u*W)))*4;return d[i+3]>127;};f.frac=n/(W*H);return f;}
+function maskOf({W,H,r}){const d=new Uint8Array(W*H);let i=0,on=0,n=0;for(const k of r.split(' ')){const q=parseInt(k,36);if(on){d.fill(1,i,i+q);n+=q;}i+=q;on^=1;}
+  const f=(u,v)=>d[Math.min(H-1,Math.floor((1-v)*H))*W+Math.min(W-1,Math.floor(u*W))]===1;f.frac=n/(W*H);return f;}
 
 // a clean patch: its cards stay inside the edge and a smooth skin covers them once they have landed
 let tidy=false;const isClean=p=>p.clean??(tidy&&Array.isArray(p.tint)&&p.tint[0]>=0&&!p.mask&&!p.core&&!p.smooth);
@@ -59,7 +60,7 @@ export const BUILD=[
     o.push({p:V(C.x+Math.cos(a)*r,y,C.z+Math.sin(a)*r),n:V(Math.cos(a)*.35+(rnd()-.5)*.4,1,Math.sin(a)*.35+(rnd()-.5)*.4).normalize(),up:V(-Math.sin(a),0,Math.cos(a)),s:.5+.45*rnd()});}return o;},
  (N,C)=>{const R=12.5,L=112;return fill([{w:Math.PI*R,h:L,fit:.9,at:(u,v)=>{const a=u*Math.PI;return{p:V(Math.cos(a)*R,Math.sin(a)*R+.1,C.z+L/2-v*L),n:V(-Math.cos(a),-Math.sin(a),.16).normalize(),up:V(0,0,-1)};},delay:(u,v)=>v*.8+.2*rnd()}],N);},
  // 1 content writing: a page on which the cards write a description
- (N,C)=>{const m=maskFrom((g,W,H)=>{g.fillStyle='#000';g.textBaseline='alphabetic';g.font='600 142px Urbanist, sans-serif';['A soft linen shirt,','cut loose for','warm evenings.'].forEach((t,i)=>g.fillText(t,16,150+i*178));},1240,600);
+ (N,C)=>{const m=maskOf(MASKS.page);
    const bend=(u,v)=>{const x=(u-.5)*17,y=(v-.5)*8.2;const z=-.028*x*x+.5*Math.sin(x*.35+y*.3);return V(x,y,z);};
    const at=(d)=>(u,v)=>{const p=bend(u,v),a=bend(u+.01,v).sub(p),b=bend(u,v+.01).sub(p),n=V().crossVectors(a,b).normalize();return{p:p.addScaledVector(n,d).add(C),n,up:b.normalize()};};
    const lines=(u,v)=>(Math.floor((1-v)*3)+u)/3*.85;
@@ -105,7 +106,7 @@ export const BUILD=[
    for(const q of[-1,1])g.push({...flat(V(X+q*5.2,3.7,Z),V(0,0,q),V(0,1,0),5.2,5.7),tint:[1.35,.98,.58],delay:.2});
    for(const q of[-1,1]){b(q*5.75,4.1,0,.9,6.5,5.4,{tint:K.white,delay:.12},'flr');}
    b(0,7.1,0,12.4,.5,5.4,{tint:K.white,delay:.25},'flrt');b(0,8.2,2.2,12.4,1.9,.7,{tint:[.012,.10,.12],delay:.3,fit:1.12},'fblrt');b(0,9.25,2.2,12.9,.24,1.0,{tint:[1.0,.52,.08],delay:.4},'flrt');
-   const m=maskFrom((c,W,H)=>{c.fillStyle='#000';c.textAlign='center';c.font='600 190px Urbanist, sans-serif';c.fillText('Your store',W/2,205);},1100,270);
+   const m=maskOf(MASKS.store);
    g.push({...flat(V(X,8.2,Z+2.72),V(1,0,0),V(0,1,0),7,1.72),mask:m,cu:0,tint:[2.0,1.8,1.45],delay:.5,smooth:1,res:420});
    const st=u=>Math.floor(u*13)%2?K.white:[.93,.25,.10];
    g.push({w:12.6,h:3.1,cu:52,cv:10,tint:st,delay:(u)=>.4+.3*u,at:(u,v)=>{const a=v*1.25;return{p:V(X+(u-.5)*12.6,7.15-1.35*(1-Math.cos(a)),Z+2.6+2.35*Math.sin(a)),n:V(0,Math.cos(a)*.95+.2,Math.sin(a)).normalize(),up:V(0,Math.sin(a),-Math.cos(a)).normalize()};}});
@@ -135,7 +136,7 @@ export const BUILD=[
 ];
 export function SIGNS(){return Array.from({length:12},(_,i)=>{const row=Math.floor(i/2),side=i%2?1:-1;return{i:side<0?row:row+6,x:side*(11.4+(row%2)*.8),z:-492-row*17-(side>0?7:0),w:5.6,d:5.6,h:[14,18,23,17,25,21][row]+(side>0?2:0),sy:[4.6,8.2,11.8][(row+(side>0?2:0))%3]};});}
 
-export function pack(k,N,rows,data,perm){ // write place k into the shared texture
+function pack(k,N,rows,data,perm){ // write place k into the shared texture
   const C=V(...CENTERS[k]),list=(seen=[],tidy=k>2&&k<10&&k!==6,BUILD[k](N,C)),m=new THREE.Matrix4(),q=new THREE.Quaternion(),X=V(),Y=V();const off=(k-1)*rows*768*4;
   for(let i=0;i<N;i++){const e=list[i%list.length],dup=i>=list.length,j=perm[i],o=off+(Math.floor(j/256)*768+(j%256)*3)*4;
     X.crossVectors(e.up,e.n).normalize();Y.crossVectors(e.n,X);m.makeBasis(X,Y,e.n);q.setFromRotationMatrix(m);
@@ -147,4 +148,8 @@ function core(patches){const P=[],Nn=[],T=[],I=[],Ix=[];
   for(const q0 of patches){if(q0.nocore)continue;const q=q0.core?{...q0,mask:null,...q0.core}:q0,cu=q.cu||(q.mask?q.res||Math.min(330,Math.round(q.w*(q.w<3?46:19))):56),cv=q.cu&&q.cv?q.cv:(q.mask?Math.round(cu*q.h/q.w):28),cl=isClean(q),deep=cl?-.06:q.deep??.05,b=P.length/3,gu=cl&&!q.wrap?1+.12/q.w:1,gv=cl&&!q.closed?1+.12/q.h:1;
     for(let j=0;j<=cv;j++)for(let i=0;i<=cu;i++){const u=i/cu,v=j/cv,a=q.at(.5+(u-.5)*gu,.5+(v-.5)*gv),k=q.coreTint||(typeof q.tint==='function'?q.tint(Math.min(.9999,u),v):q.tint)||[.80,.78,.73];a.p.addScaledVector(a.n,-deep);P.push(a.p.x,a.p.y,a.p.z);Nn.push(a.n.x,a.n.y,a.n.z);T.push(...k);I.push(Math.min(1,typeof q.delay==='function'?q.delay(u,v):q.delay??.5),q.g||0);}
     for(let j=0;j<cv;j++)for(let i=0;i<cu;i++){if(q.mask&&!q.mask((i+.5)/cu,(j+.5)/cv))continue;const o=b+j*(cu+1)+i;Ix.push(o,o+1,o+cu+2,o,o+cu+2,o+cu+1);}}
-  const g=new THREE.BufferGeometry(),f=(n,a,k)=>g.setAttribute(n,new THREE.Float32BufferAttribute(a,k));f('position',P,3);f('normal',Nn,3);f('aTint',T,3);f('aInfo',I,2);g.setIndex(Ix);return g;}
+  return{p:new Float32Array(P),n:new Float32Array(Nn),t:new Float32Array(T),i:new Float32Array(I),ix:new Uint32Array(Ix)};}
+// a number of its own for every card, and the order they are dealt in
+export function deal(N){const sd=new Float32Array(N*4);let s=99;const r=()=>{s=(s*48271)%2147483647;return s/2147483647;};for(let i=0;i<N*4;i++)sd[i]=r();
+  const perm=Uint32Array.from({length:N},(_,i)=>i);for(let i=N-1;i>0;i--){const j=Math.floor(r()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]];}return{sd,perm};}
+export function layout(N){const rows=Math.ceil(N/256),{perm}=deal(N),data=new Float32Array(768*rows*12*4),cores=[];for(let k=1;k<=12;k++)cores[k]=pack(k,N,rows,data,perm);return{data,cores};}

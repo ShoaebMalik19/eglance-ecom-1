@@ -51,13 +51,14 @@ export function faces(size=2048){ // left half: raw files. right half: finished 
 
 // ---- the sample listing, large. every part has a messy back and a finished front ----
 const F='Urbanist, system-ui, sans-serif',M='ui-monospace,Menlo,Consolas,"DejaVu Sans Mono",monospace';
-export async function plates(ph,rest){
-  const T={},W=1600,make=(h,draw)=>{const c=cv(W,h),g=c.getContext('2d');draw(g,h);return tex(c,16);};
+// k: drawn at this share of full size (phones use half). sent: hands each picture to the graphics card as soon as it is drawn
+export async function plates(ph,rest,k,sent){
+  const T={},W=1600,big=(w,h)=>{const c=cv(Math.round(w*k),Math.round(h*k)),g=c.getContext('2d');g.scale(k,k);return[c,g];},done=c=>{const t=tex(c,k<1?8:16);sent(t);return t;},make=(h,draw)=>{const [c,g]=big(W,h);draw(g,h);return done(c);};
   const paper=(g,h,k)=>{g.fillStyle=k;g.fillRect(0,0,W,h);for(let i=0;i<900;i++){g.fillStyle=`rgba(${i%2?'255,255,255':'60,45,20'},.05)`;g.fillRect((i*733)%W,(i*397)%h,60+(i*31)%160,2);}};
   T.photoRaw=make(1218,(g,h)=>{g.fillStyle='#f4f1ea';g.fillRect(0,0,W,h);g.drawImage(ph.raw,44,44,W-88,h-210);g.fillStyle='#23343a';g.font=`600 74px ${M}`;g.fillText('IMG_0412 (1).jpg',56,h-62);g.fillStyle='#c22d20';g.textAlign='right';g.fillText('blurry??',W-56,h-62);});
   await rest();
   T.photo=make(1218,(g,h)=>g.drawImage(ph.ground,0,0,W,h));
-  T.cut=tex(ph.cut,16);
+  if(k<1){const [c,g]=big(ph.cut.width,ph.cut.height);g.drawImage(ph.cut,0,0);T.cut=done(c);}else T.cut=done(ph.cut);
   await rest();
   T.wordsRaw=make(410,(g,h)=>{paper(g,h,'#f1dfae');g.strokeStyle='rgba(60,110,140,.35)';g.lineWidth=3;for(let y=96;y<h;y+=100){g.beginPath();g.moveTo(0,y+18);g.lineTo(W,y+18);g.stroke();}
     g.fillStyle='#22323a';g.font=`600 92px ${M}`;g.fillText('title: CHIAR yelow',50,120);g.fillText('desc:  see pdf',50,226);g.fillStyle='#c22d20';g.fillText('which pdf???',50,340);g.strokeStyle='#c22d20';g.lineWidth=9;g.beginPath();g.ellipse(560,88,165,62,-.05,0,7);g.stroke();});
@@ -73,20 +74,18 @@ export async function plates(ph,rest){
   await rest();
   // the advert, and the post
   const chairAt=(g,x,y,w)=>g.drawImage(ph.cut,x-w/2,y,w,w*ph.cut.height/ph.cut.width);T.chairAt=chairAt;
-  {const c=cv(2000,1050),g=c.getContext('2d');let q=g.createLinearGradient(0,0,2000,1050);q.addColorStop(0,'#0a5a60');q.addColorStop(1,'#06343f');g.fillStyle=q;g.fillRect(0,0,2000,1050);
+  {const [c,g]=big(2000,1050);let q=g.createLinearGradient(0,0,2000,1050);q.addColorStop(0,'#0a5a60');q.addColorStop(1,'#06343f');g.fillStyle=q;g.fillRect(0,0,2000,1050);
     g.fillStyle='#e4502f';g.beginPath();g.arc(1500,540,430,0,7);g.fill();g.fillStyle='#042a33';g.beginPath();g.moveTo(0,1050);g.lineTo(0,905);g.lineTo(2000,905);g.lineTo(2000,1050);g.fill();g.fillStyle='rgba(0,0,0,.35)';g.beginPath();g.ellipse(1510,900,370,42,0,0,7);g.fill();
-    g.fillStyle='#fff';g.font=`600 250px ${F}`;g.fillText('Sit back.',96,430);g.font=`500 92px ${F}`;g.fillText('The velvet tub chair',108,566);rr(g,108,660,460,140,70);g.fillStyle='#06343f';g.font=`600 76px ${F}`;g.textAlign='center';g.fillText('Shop now',338,756);g.textAlign='left';g.fillStyle='rgba(255,255,255,.85)';g.font=`600 52px ${F}`;g.fillText('Sponsored',108,136);T.ad=tex(c,16);}
+    g.fillStyle='#fff';g.font=`600 250px ${F}`;g.fillText('Sit back.',96,430);g.font=`500 92px ${F}`;g.fillText('The velvet tub chair',108,566);rr(g,108,660,460,140,70);g.fillStyle='#06343f';g.font=`600 76px ${F}`;g.textAlign='center';g.fillText('Shop now',338,756);g.textAlign='left';g.fillStyle='rgba(255,255,255,.85)';g.font=`600 52px ${F}`;g.fillText('Sponsored',108,136);T.ad=done(c);}
   await rest();
-  {const c=cv(1300,1700),g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1300,1700);g.fillStyle='#0a5a60';g.beginPath();g.arc(118,112,62,0,7);g.fill();g.fillStyle='#f39a1e';g.beginPath();g.arc(118,112,30,0,7);g.fill();g.fillStyle='#0c2329';g.font=`600 74px ${F}`;g.fillText('Your brand',212,137);for(let i=0;i<3;i++){g.beginPath();g.arc(1130+i*38,112,10,0,7);g.fill();}
+  {const [c,g]=big(1300,1700);g.fillStyle='#fff';g.fillRect(0,0,1300,1700);g.fillStyle='#0a5a60';g.beginPath();g.arc(118,112,62,0,7);g.fill();g.fillStyle='#f39a1e';g.beginPath();g.arc(118,112,30,0,7);g.fill();g.fillStyle='#0c2329';g.font=`600 74px ${F}`;g.fillText('Your brand',212,137);for(let i=0;i<3;i++){g.beginPath();g.arc(1130+i*38,112,10,0,7);g.fill();}
     g.save();g.beginPath();g.rect(0,216,1300,984);g.clip();let q=g.createLinearGradient(0,216,0,1200);q.addColorStop(0,'#f6b08c');q.addColorStop(1,'#ef8c6d');g.fillStyle=q;g.fillRect(0,216,1300,984);
     g.fillStyle='#fbd9b4';g.beginPath();g.moveTo(330,1040);g.lineTo(330,640);g.arc(650,640,320,Math.PI,0);g.lineTo(970,1040);g.fill();g.fillStyle='#8fc7c6';g.beginPath();g.moveTo(385,1040);g.lineTo(385,645);g.arc(650,645,265,Math.PI,0);g.lineTo(915,1040);g.fill();g.fillStyle='#fff3da';g.beginPath();g.arc(770,560,62,0,7);g.fill();g.fillStyle='#3f949b';g.fillRect(385,830,530,210);g.fillStyle='#d9694e';g.fillRect(0,1030,1300,170);g.fillStyle='rgba(70,15,10,.32)';g.beginPath();g.ellipse(660,1118,390,40,0,0,7);g.fill();g.restore();
     g.fillStyle='#e5352a';g.beginPath();g.moveTo(112,1356);g.bezierCurveTo(20,1290,40,1226,84,1230);g.bezierCurveTo(100,1231,110,1244,112,1256);g.bezierCurveTo(114,1244,124,1231,140,1230);g.bezierCurveTo(184,1226,204,1290,112,1356);g.fill();
     g.strokeStyle='#0c2329';g.lineWidth=11;g.lineJoin='round';g.beginPath();g.roundRect(248,1238,122,92,40);g.moveTo(284,1328);g.lineTo(272,1364);g.lineTo(322,1330);g.stroke();g.beginPath();g.moveTo(436,1282);g.lineTo(560,1232);g.lineTo(512,1356);g.lineTo(488,1302);g.closePath();g.stroke();
-    g.fillStyle='#e9efee';rr(g,48,1406,760,116,58);g.fillStyle='#0c2329';g.font=`500 62px ${F}`;g.fillText('Does it come in green?',92,1486);g.fillStyle='#0a5a60';rr(g,500,1546,752,116,58);g.fillStyle='#fff';g.fillText('Yes, from next month.',566,1626);T.post=tex(c,16);}
+    g.fillStyle='#e9efee';rr(g,48,1406,760,116,58);g.fillStyle='#0c2329';g.font=`500 62px ${F}`;g.fillText('Does it come in green?',92,1486);g.fillStyle='#0a5a60';rr(g,500,1546,752,116,58);g.fillStyle='#fff';g.fillText('Yes, from next month.',566,1626);T.post=done(c);}
   await rest();
   // what the slab shows before anything is in place
-  const c=cv(1320,1760),g=c.getContext('2d');g.strokeStyle='rgba(12,60,74,.34)';g.lineWidth=5;g.setLineDash([26,20]);[[56,56,1208,920,40],[56,1008,1208,310,30],[56,1342,1208,190,95],[56,1560,1208,160,80]].forEach(q=>{g.beginPath();g.roundRect(...q);g.stroke();});T.slots=tex(c,8);
+  const [c,g]=big(1320,1760);g.strokeStyle='rgba(12,60,74,.34)';g.lineWidth=5;g.setLineDash([26,20]);[[56,56,1208,920,40],[56,1008,1208,310,30],[56,1342,1208,190,95],[56,1560,1208,160,80]].forEach(q=>{g.beginPath();g.roundRect(...q);g.stroke();});T.slots=done(c);
   return T;
 }
-// one velvet chair, as it arrived and as it goes live (rendered once, kept as pictures)
-export const shots=()=>Promise.all(['chair-raw.jpg','chair-set.jpg','chair.webp'].map(async u=>{const i=new Image();i.src=u;await i.decode();return i;})).then(([raw,ground,cut])=>({raw,ground,cut}));

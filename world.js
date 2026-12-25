@@ -1,8 +1,9 @@
 // One world, one camera, one swarm of cards. Scroll position p is measured in screens.
 import * as THREE from 'three';
 import * as S from './shaders.js';
-import { faces, plates, shots } from './art.js';
-import { CENTERS, SIGNS, TIERS, pack } from './formations.js';
+import { faces, plates } from './art.js';
+import { gather } from './gather.js';
+import { CENTERS, SIGNS, TIERS, deal } from './formations.js';
 
 const lin=h=>{const c=new THREE.Color(h);return[c.r,c.g,c.b];};
 export const SV=i=>11+i; // screen at which service i has settled
@@ -63,7 +64,11 @@ const copy=(k,o)=>{for(let i=1;i<k.length;i++)o[i-1]=k[i];return o;};
 const HF=[[0,40],[2.8,40],[4.2,25.5],[7.3,25.5],[8.6,46],[10,46],[11,46],[17.5,46],[18.6,42],[21.2,42],[22.2,32],[23.6,32],[24.6,36]];const hfov=p=>{const o=[];track(HF,p,o);return o[0];};
 const step=(p,a,b)=>Math.min(1,Math.max(0,(p-a)/(b-a)));
 
-export async function createWorld(canvas,{small,still,tick}){
+// the two sets of names are plain grey, so they are kept in a quarter of the space. unpacked away from the page where the browser can
+const grey=async b=>{let t;try{t=new THREE.Texture(await createImageBitmap(b,{imageOrientation:'flipY',premultiplyAlpha:'none',colorSpaceConversion:'none'}));t.flipY=false;}catch{const i=new Image();i.src=URL.createObjectURL(b);await i.decode();t=new THREE.Texture(i);}
+  t.format=THREE.RedFormat;t.unpackAlignment=1;t.anisotropy=8;t.generateMipmaps=true;t.minFilter=THREE.LinearMipmapLinearFilter;t.needsUpdate=true;return t;};
+
+export async function createWorld(canvas,{small,still,tick,got=gather(small)}){
   const r=new THREE.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance',stencil:false,depth:false});
   r.autoClear=false;r.toneMapping=THREE.NoToneMapping;r.outputColorSpace=THREE.LinearSRGBColorSpace;
   const float=r.extensions.has('EXT_color_buffer_float');const N=small?8200:22000,rows=Math.ceil(N/256);
@@ -88,13 +93,10 @@ export async function createWorld(canvas,{small,still,tick}){
   // three outlines of a card share the same corners: rounded, cut corners (for slower devices), and square (for the reflection, where nobody can tell)
   for(let i=2;i<12;i++)ix.push(1,i,i+1);[3,4,6,7,9,10].forEach((v,i,l)=>ix.push(1,v,l[i+1]||12));ix.push(2,5,8,2,8,11);const ROUND=[0,30],CUT=[30,18],SQUARE=[48,6];let plain=false;
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(ix);
-  const sd=new Float32Array(N*4);let s=99;const rnd=()=>{s=(s*48271)%2147483647;return s/2147483647;};for(let i=0;i<N*4;i++)sd[i]=rnd();
-  geo.setAttribute('iSeed',new THREE.InstancedBufferAttribute(sd,4));geo.instanceCount=N;
-  const data=new Float32Array(768*rows*12*4),dt=new THREE.DataTexture(data,768,rows*12,THREE.RGBAFormat,THREE.FloatType);dt.needsUpdate=true;
-  const perm=Uint32Array.from({length:N},(_,i)=>i);for(let i=N-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[perm[i],perm[j]]=[perm[j],perm[i]];}
-  const tileM=mat(S.TILE_V,S.TILE_F,{uData:{value:dt},uRows:{value:rows},uA:{value:0},uB:{value:0},uT:{value:0},uOrder:{value:0},uSize:{value:small?1.25:.86},uBeat:{value:0},uCenter:{value:CENTERS.map(c=>new THREE.Vector3(...c))},uRayO:{value:new THREE.Vector3()},uRayD:{value:new THREE.Vector3(0,0,-1)},uPush:{value:0},uShock:{value:0},uFace:{value:faces(small?1024:2048)},uTrans:{value:.62},uAmb:{value:1},uNear:{value:new THREE.Vector2()},uGrow:{value:1}},{side:THREE.DoubleSide});
+  const {sd}=deal(N);geo.setAttribute('iSeed',new THREE.InstancedBufferAttribute(sd,4));geo.instanceCount=N;
+  const tileM=mat(S.TILE_V,S.TILE_F,{uData:{value:null},uRows:{value:rows},uA:{value:0},uB:{value:0},uT:{value:0},uOrder:{value:0},uSize:{value:small?1.25:.86},uBeat:{value:0},uCenter:{value:CENTERS.map(c=>new THREE.Vector3(...c))},uRayO:{value:new THREE.Vector3()},uRayD:{value:new THREE.Vector3(0,0,-1)},uPush:{value:0},uShock:{value:0},uFace:{value:faces(small?1024:2048)},uTrans:{value:.62},uAmb:{value:1},uNear:{value:new THREE.Vector2()},uGrow:{value:1}},{side:THREE.DoubleSide});
   const tiles=mk(geo,tileM);scene.add(tiles);
-  tick?.(.35);await rest();
+  await rest();
 
   // the one listing we follow
   const listing=new THREE.Group();listing.position.set(0,5.25,-112);listing.scale.setScalar(1.0);scene.add(listing);
@@ -102,9 +104,8 @@ export async function createWorld(canvas,{small,still,tick}){
   const panel=(w,h,map,o={})=>{const m=mk(new THREE.PlaneGeometry(w,h),mat(S.PANEL_V,S.PANEL_F,{uMap:{value:map},uMap2:{value:o.map2||null},uFlip:{value:o.map2?1:0},uAlpha:{value:1},uGlow:{value:o.glow??.5},uHasMap:{value:1},uAspect:{value:w/h},uRad:{value:o.rad??.05},uColor:{value:new THREE.Vector3(1,1,1)}},{transparent:true,premultipliedAlpha:true,side:THREE.DoubleSide,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor}));return m;};
   const block=(w,h,q,depth)=>{const sh=new THREE.Shape();sh.moveTo(-w/2+q,-h/2);sh.lineTo(w/2-q,-h/2);sh.absarc(w/2-q,-h/2+q,q,-Math.PI/2,0);sh.lineTo(w/2,h/2-q);sh.absarc(w/2-q,h/2-q,q,0,Math.PI/2);sh.lineTo(-w/2+q,h/2);sh.absarc(-w/2+q,h/2-q,q,Math.PI/2,Math.PI);sh.lineTo(-w/2,-h/2+q);sh.absarc(-w/2+q,-h/2+q,q,Math.PI,1.5*Math.PI);
     return mk(new THREE.ExtrudeGeometry(sh,{depth,bevelSize:.06,bevelThickness:.06,bevelSegments:4,curveSegments:14}),mat(S.PANEL_V,S.PANEL_F,{uMap:{value:null},uMap2:{value:null},uFlip:{value:0},uAlpha:{value:1},uGlow:{value:.62},uHasMap:{value:0},uAspect:{value:1},uRad:{value:0},uColor:{value:new THREE.Vector3(.93,.92,.90)}},{side:THREE.DoubleSide}));};
-  const pics=shots();
   async function buildListing(){
-    T=await plates(await pics,rest);
+    T=await plates(await got.pics,rest,small?.5:1,t=>r.initTexture(t));
     const slab=block(6.6,8.8,.42,.3);slab.position.z=-.42;listing.add(slab);
     const add=(w,h,y,map,o,from)=>{const m=panel(w,h,map,o);m.userData={y,from};listing.add(m);pl.push(m);return m;};
     const slots=panel(6.6,8.8,T.slots,{rad:0,glow:.6});slots.position.z=.0;listing.add(slots);
@@ -123,21 +124,23 @@ export async function createWorld(canvas,{small,still,tick}){
     const ad=at(7,4,7.0,0,.44);put(ad,panel(15.1,7.93,T.ad,{rad:.012,glow:.72}),0,0,0);put(ad,cut(10.6),3.95,.42,1.1,1);
     const shop=at(8,5,3,0,.55);put(shop,cut(3.9),0,1.18,0,1);
     const post=at(9,6,6.75,-1.2,0);const b=block(8.7,11.3,.5,.34);b.material.uniforms.uGlow.value=.7;put(post,b,0,0,-.46);put(post,panel(8.3,8.3*1700/1300,T.post,{rad:.05,glow:.72}),0,0,0);put(post,cut(7.7),0,.62,.85,1);}
-  tick?.(.6);await rest();
+  await rest();
 
   // marketplace signs and brand plaques: two meshes, all the names
-  const load=u=>new Promise((ok,no)=>new THREE.TextureLoader().load(u,t=>{t.anisotropy=8;ok(t);},undefined,no));
   function signs(list,cols,rowsN,kind,atlas){const P=[],Nn=[],Uv=[],L=[],Kd=[],I=[];list.forEach((q,n)=>{const X=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),q.n).normalize(),b=P.length/3,c=q.i%cols,ro=Math.floor(q.i/cols);
       [[-.5,-.5],[.5,-.5],[.5,.5],[-.5,.5]].forEach(([x,y])=>{const v=q.p.clone().addScaledVector(X,x*q.w).add(new THREE.Vector3(0,y*q.h,0));P.push(v.x,v.y,v.z);Nn.push(q.n.x,q.n.y,q.n.z);Uv.push((c+x+.5)/cols,1-(ro+.5-y)/rowsN);L.push(x,y);Kd.push(q.k);});I.push(b,b+1,b+2,b,b+2,b+3);});
     const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('normal',new THREE.Float32BufferAttribute(Nn,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(Uv,2));g.setAttribute('local',new THREE.Float32BufferAttribute(L,2));g.setAttribute('kind',new THREE.Float32BufferAttribute(Kd,1));g.setIndex(I);
     const m=mk(g,mat(S.SIGN_V,S.SIGN_F,{uAtlas:{value:atlas},uLit:{value:1},uShow:{value:0},uKind:{value:kind}},{side:THREE.DoubleSide,transparent:true,blending:THREE.CustomBlending,blendSrc:THREE.OneFactor,blendDst:THREE.OneMinusSrcAlphaFactor,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneMinusSrcAlphaFactor}));scene.add(m);return m;}
-  const [am,ab]=await Promise.all([load('marketplaces.png'),load('brands.png')]);
+  const [am,ab]=await Promise.all((await got.names).map(grey));r.initTexture(am);await rest();r.initTexture(ab);await rest();
   const mk1=signs(SIGNS().map((t,n)=>{const s=Math.sign(t.x);return{i:t.i,p:new THREE.Vector3(t.x-s*4.6,t.sy,t.z+3.1),n:new THREE.Vector3(-s*.14,0,1).normalize(),w:5.4,h:2.7,k:n/12};}),4,3,0,am);
   const wall=[];{const per=[10,9,9,9,10];let n=0;per.forEach((c,row)=>{for(let k=0;k<c;k++){const a=((k+.5)/c-.5)*2.36+0,R=TIERS[4-row].r-.09;wall.push({i:n++,p:new THREE.Vector3(Math.sin(a)*R,TIERS[4-row].y+1.18,-650+27-Math.cos(a)*R),n:new THREE.Vector3(-Math.sin(a),0,Math.cos(a)),w:4.5,h:2.8125,k:(a+1.2)/2.4});}});}
   const mk2=signs(wall,8,6,1,ab);
-  tick?.(.75);await rest();
-  const cores=[];for(let k=1;k<=12;k++){const g=pack(k,N,rows,data,perm);if(g){const m=mk(g,mat(S.CORE_V,S.CORE_F,{uId:{value:k},uCenter:tileM.uniforms.uCenter,uIn:{value:0},uOut:{value:0},uTrans:tileM.uniforms.uTrans,uAmb:tileM.uniforms.uAmb},{side:THREE.DoubleSide}));m.visible=false;scene.add(m);cores[k]=m;}await rest();}
-  dt.needsUpdate=true;
+  await rest();
+  const cores=[],laid=await got.cards;tick?.('cards');{const t=new THREE.DataTexture(laid.data,768,rows*12,THREE.RGBAFormat,THREE.FloatType);t.needsUpdate=true;tileM.uniforms.uData.value=t;r.initTexture(t);await rest();}
+  for(let k=3;k<=12;k++){const c=laid.cores[k],g=new THREE.BufferGeometry(),f=(n,a,z)=>g.setAttribute(n,new THREE.BufferAttribute(a,z));f('position',c.p,3);f('normal',c.n,3);f('aTint',c.t,3);f('aInfo',c.i,2);g.setIndex(new THREE.BufferAttribute(c.ix,1));
+    const m=mk(g,mat(S.CORE_V,S.CORE_F,{uId:{value:k},uCenter:tileM.uniforms.uCenter,uIn:{value:0},uOut:{value:0},uTrans:tileM.uniforms.uTrans,uAmb:tileM.uniforms.uAmb},{side:THREE.DoubleSide}));m.visible=false;scene.add(m);cores[k]=m;}
+  await rest();
+
 
   // light that spills: bright parts are blurred down and added back
   const fs=new THREE.Scene(),fc=new THREE.OrthographicCamera(-1,1,1,-1,0,1),fq=mk(quad,null);fs.add(fq);
@@ -158,6 +161,10 @@ export async function createWorld(canvas,{small,still,tick}){
   function view(){const w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale));uRes.value.set(w,h);
     for(const t of[main,refl,cloudT]){const a=t===main?w:Math.max(2,w>>1),b=t===main?h:Math.max(2,h>>1);t.viewport.set(0,0,a,b);t.scissor.set(0,0,a,b);t.scissorTest=true;}
     fin.uniforms.uS.value.set(w/W,h/H);fin.uniforms.uPx.value.set(1/W,1/H);seaM.uniforms.uRS.value.set(refl.viewport.z/refl.width,refl.viewport.w/refl.height);skyM.uniforms.uCS.value.copy(seaM.uniforms.uRS.value);}
+  // lets the graphics card catch up without holding up the page
+  const caught=async()=>{const gl=r.getContext(),f=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush();const end=performance.now()+4e3;do await new Promise(ok=>setTimeout(ok,0));while(f&&!gl.isContextLost()&&gl.clientWaitSync(f,0,0)===gl.TIMEOUT_EXPIRED&&performance.now()<end);gl.deleteSync(f);};
+  // every program starts compiling together, instead of one by one as each is first needed
+  const all=new THREE.Scene();[cloudM,down,up,fin].forEach(m=>all.add(mk(quad,m)));const ready=Promise.all([r.compileAsync(scene,cam),r.compileAsync(all,fc)]);
   const cv=[],lv=[],look=new THREE.Vector3(),ndc=new THREE.Vector2(9,9),ptr={x:0,y:0,tx:0,ty:0,on:0,ton:0,shock:0};
   const hit=new THREE.Vector3();
   function pose(p){
@@ -179,7 +186,7 @@ export async function createWorld(canvas,{small,still,tick}){
     // for slower devices: lighter edge smoothing and simpler card corners. saves about a third of a frame
     lighten(){if(plain)return;plain=true;w0=0;dirty=true;},
     // everything a section needs is compiled and sent to the graphics card before the page goes live, so no first visit ever stalls
-    async warm(list){if(dirty)size();await r.compileAsync(scene,cam);const k=scale;this.quality(.12);for(const q of list){this.render(q,0);await rest();}this.quality(k);},
+    async warm(list){if(dirty)size();await ready;const k=scale;this.quality(.12);let n=0;for(const q of list){this.render(q,0);if(++n===(list.length>>1))tick?.('half');if(n%2)await caught();else await rest();}await caught();this.quality(k);},
     // draws and waits for the graphics card, to learn how fast this device is
     time(p,n=3){const gl=r.getContext(),b=new Uint8Array(4),go=()=>{this.render(p,0);gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,b);};go();const t=performance.now();for(let i=0;i<n;i++)go();return(performance.now()-t)/n;},
     fewer(){geo.instanceCount=Math.max(4500,Math.round(geo.instanceCount*.8));tileM.uniforms.uGrow.value=Math.sqrt(N/geo.instanceCount);},
