@@ -80,7 +80,7 @@ async function start(){
   const stops=[0,2,4.4,5.6,6.4,7.2,9.2,...[0,1,2,3,4,5,6].map(i=>11.3+i),19,20.4,22.6,LAST];
   await world.warm([...stops,3.4,17.9,24]);
   // find out how fast this device is before anyone sees a frame, and start at a size it can keep up with
-  {const ms=world.time(p);if(ms>24)world.limit(Math.max(.6,Math.min(1,Math.sqrt(18/ms))));const m2=ms>24?world.time(p,2):ms;world.quality(Math.max(.62,Math.min(1,Math.sqrt(11.5/m2))));}
+  {let ms=world.time(2);if(ms>12){world.lighten();ms=world.time(2);}if(ms>26){world.limit(Math.max(.6,Math.sqrt(20/ms)));ms=world.time(2);}world.quality(Math.max(.62,Math.min(1,Math.sqrt(15/ms))));}
   // reduced motion: no flying. The view cuts softly between finished pictures
   if(still){let cur=-1;const pick=()=>{const w=want();let s=stops[0];for(const q of stops)if(Math.abs(q-w)<Math.abs(s-w))s=q;if(s===cur)return;cur=s;words(s);if(lost)backdrop(s);else world.render(s,0);};
     pick();addEventListener('scroll',pick,{passive:true});addEventListener('resize',()=>setTimeout(()=>world.render(cur,0),200));back=()=>{world.render(cur,0);show();};show();return;}
@@ -91,7 +91,7 @@ async function start(){
     iv.sort((a,b)=>a-b);const usual=iv[8];per=Math.max(6.9,usual<per?usual:per+(usual-per)*.1);
     // a fast screen this device can't fill is better served by an even 60
     if(per<12&&world.scale<.72&&late>5)per=16.7;
-    if(late>4){calm=0;bad=world.scale;again=now+wait;wait=Math.min(12e4,wait*2);if(world.scale>.63)world.quality(Math.max(.62,world.scale*(late>16?.84:.92)));else{world.fewer();
+    if(late>4){calm=0;bad=world.scale;again=now+wait;wait=Math.min(12e4,wait*2);if(!world.plain)world.lighten();else if(world.scale>.63)world.quality(Math.max(.62,world.scale*(late>16?.84:.92)));else{world.fewer();
         // nothing left to give, so this screen simply runs slower (a phone saving battery): settle there and look good
         if(++stuck===3){per=usual;world.quality(.8);}}}
     else if(late<2&&++calm>3&&world.scale<1&&(world.scale*1.05<bad||now>again)){calm=0;world.quality(Math.min(1,world.scale*1.05));}

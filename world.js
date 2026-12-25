@@ -85,7 +85,8 @@ export async function createWorld(canvas,{small,still,tick}){
   // the swarm
   const rad=.09,geo=new THREE.InstancedBufferGeometry(),pos=[],uv=[],ix=[];pos.push(0,0,0);uv.push(.5,.5);
   [[1,1],[-1,1],[-1,-1],[1,-1]].forEach(([x,y],q)=>{for(let i=0;i<3;i++){const a=(q+i/2)*Math.PI/2,X=x*(.5-rad)+Math.cos(a)*rad,Y=y*(.5-rad*.75)+Math.sin(a)*rad*.75;pos.push(X,Y,0);uv.push(X+.5,Y+.5);}});
-  for(let i=1;i<=12;i++)ix.push(0,i,i%12+1);
+  // three outlines of a card share the same corners: rounded, cut corners (for slower devices), and square (for the reflection, where nobody can tell)
+  for(let i=2;i<12;i++)ix.push(1,i,i+1);[3,4,6,7,9,10].forEach((v,i,l)=>ix.push(1,v,l[i+1]||12));ix.push(2,5,8,2,8,11);const ROUND=[0,30],CUT=[30,18],SQUARE=[48,6];let plain=false;
   geo.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2));geo.setIndex(ix);
   const sd=new Float32Array(N*4);let s=99;const rnd=()=>{s=(s*48271)%2147483647;return s/2147483647;};for(let i=0;i<N*4;i++)sd[i]=rnd();
   geo.setAttribute('iSeed',new THREE.InstancedBufferAttribute(sd,4));geo.instanceCount=N;
@@ -151,7 +152,7 @@ export async function createWorld(canvas,{small,still,tick}){
   function size(){dirty=false;const d=Math.min(devicePixelRatio||1,cap)*top;W=Math.max(2,Math.round(cssW*d));H=Math.max(2,Math.round(cssH*d));cam.aspect=cssW/cssH;if(W===w0&&H===h0){view();return;}w0=W;h0=H;
     r.setPixelRatio(1);r.setSize(W,H,false);main?.dispose();mips.forEach(m=>m.dispose());
     const lean=float?{type:THREE.UnsignedInt101111Type,format:THREE.RGBFormat}:{type:THREE.HalfFloatType};
-    main=new THREE.WebGLRenderTarget(W,H,{...lean,samples:d>=1.45||small?2:4,resolveDepthBuffer:false});mips=[];
+    main=new THREE.WebGLRenderTarget(W,H,{...lean,samples:d>=1.45||small||plain?2:4,resolveDepthBuffer:false});mips=[];
     let w=W,h=H;for(let i=0;i<(small?5:6);i++){w=Math.max(2,w>>1);h=Math.max(2,h>>1);mips.push(new THREE.WebGLRenderTarget(w,h,{...lean,depthBuffer:false}));}
     refl.setSize(Math.max(2,W>>1),Math.max(2,H>>1));cloudT.setSize(Math.max(2,W>>1),Math.max(2,H>>1));view();}
   function view(){const w=Math.max(2,Math.round(W*scale)),h=Math.max(2,Math.round(H*scale));uRes.value.set(w,h);
@@ -174,7 +175,9 @@ export async function createWorld(canvas,{small,still,tick}){
   }
   return {U,CAM,LIGHT,r,N,small,cam,scene,ptr,
     resize(w,h){cssW=w;cssH=h;dirty=true;},
-    again(){table();dirty=true;},limit(k){top=k;scale=1;dirty=true;},quality(k){scale=k;dirty=true;},get scale(){return scale;},get top(){return top;},
+    again(){table();dirty=true;},limit(k){top=k;scale=1;dirty=true;},quality(k){scale=k;dirty=true;},get scale(){return scale;},get top(){return top;},get plain(){return plain;},
+    // for slower devices: lighter edge smoothing and simpler card corners. saves about a third of a frame
+    lighten(){if(plain)return;plain=true;w0=0;dirty=true;},
     // everything a section needs is compiled and sent to the graphics card before the page goes live, so no first visit ever stalls
     async warm(list){if(dirty)size();await r.compileAsync(scene,cam);const k=scale;this.quality(.12);for(const q of list){this.render(q,0);await rest();}this.quality(k);},
     // draws and waits for the graphics card, to learn how fast this device is
@@ -203,10 +206,10 @@ export async function createWorld(canvas,{small,still,tick}){
       mk1.visible=p>17.6&&p<22;mk1.material.uniforms.uShow.value=step(p,18,18.8);mk1.material.uniforms.uLit.value=1;
       mk2.visible=p>21.3&&p<24.6;mk2.material.uniforms.uShow.value=step(p,21.6,22.4)*(1-step(p,24.1,24.5));
       // 1 the reflection: the same world drawn upside down under the water
-      const m2=mk2.visible;mk2.visible=false;sea.visible=sky.visible=false;const parts=cam.aspect<.95?listing.children.map(m=>[m,m.visible]):[];parts.forEach(q=>q[0].visible=false);U.uMirror.value=-1;r.setRenderTarget(refl);r.setClearColor(0,0);r.clear();r.render(scene,cam);
+      const m2=mk2.visible;mk2.visible=false;sea.visible=sky.visible=false;const parts=cam.aspect<.95?listing.children.map(m=>[m,m.visible]):[];parts.forEach(q=>q[0].visible=false);U.uMirror.value=-1;geo.setDrawRange(...SQUARE);r.setRenderTarget(refl);r.setClearColor(0,0);r.clear();r.render(scene,cam);
       parts.forEach(q=>q[0].visible=q[1]);
       // 2 the world
-      mk2.visible=m2;sea.visible=sky.visible=true;U.uMirror.value=1;r.setRenderTarget(cloudT);r.render(bg,cam);r.setRenderTarget(main);r.clear();r.render(scene,cam);
+      mk2.visible=m2;sea.visible=sky.visible=true;U.uMirror.value=1;geo.setDrawRange(...(plain?CUT:ROUND));r.setRenderTarget(cloudT);r.render(bg,cam);r.setRenderTarget(main);r.clear();r.render(scene,cam);
       // 3 the glow
       let src=main;mips.forEach((m,i)=>{down.uniforms.uTex.value=src.texture;down.uniforms.uPx.value.set(1/src.width,1/src.height);down.uniforms.uThr.value=i?0:1.05;down.uniforms.uS.value.copy(i?one:fin.uniforms.uS.value);pass(down,m);src=m;});
       for(let i=mips.length-1;i>0;i--){up.uniforms.uTex.value=mips[i].texture;up.uniforms.uPx.value.set(1/mips[i].width,1/mips[i].height);up.uniforms.uGain.value=.85;pass(up,mips[i-1]);}
